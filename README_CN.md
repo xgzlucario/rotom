@@ -46,27 +46,35 @@ docker build -t rotom . && docker run --rm -p 6379:6379 rotom
 
 ![img](asserts/aeloop.png)
 
-和 Redis 的 `ae` 一样，所有客户端都由一个线程处理：
+`src/ae.rs` 基于 mio 移植了 Redis 的 `ae.c` 事件库，所有客户端都由一个线程处理：
 
-1. socket 可读时，把数据读进客户端的查询缓冲区，执行其中所有完整的命令，回复追加到客户端的回复缓冲区。
-2. 事件循环再次等待前，直接把排队的回复写入 socket。只有 socket 缓冲区写不下时，才注册可写事件。
-3. 每 100ms 执行一次定时任务，删除过期的 key。
+- **文件事件**：`create_file_event(socket, mask, handler)` / `delete_file_event` 为 socket 的 `READABLE` 和/或 `WRITABLE` 事件注册或删除回调。
+- **时间事件**：`create_time_event(delay, handler)`；回调返回下一次执行前的等待时间，返回 `None` 则删除该事件（对应 Redis 的 `AE_NOMORE`）。
+- **`process_events`**：先调用 `before_sleep`，再 poll 到最近一个时间事件到期为止，然后处理触发的文件事件，最后执行到期的时间事件。
+
+`src/server.rs` 按照 Redis 的 `server.c` 和 `networking.c` 的方式使用它：
+
+1. `accept_handler` 接受新连接，并为其可读事件注册 `read_query_from_client`。
+2. `read_query_from_client` 把数据读进客户端的查询缓冲区，执行其中所有完整的命令，回复追加到客户端的回复缓冲区，并把客户端加入待写队列。
+3. `before_sleep` 直接把排队的回复写入 socket。只有 socket 缓冲区写不下时，才注册可写事件，由 `send_reply_to_client` 继续发送，发完后取消注册。
+4. `server_cron` 是一个每 100ms 执行一次的时间事件，负责删除过期的 key。
+
+mio 是边缘触发的，所以每次都要把 socket 读空。如果一次读到的数据比缓冲区小，就说明已经读空，可以省掉一次只会返回 `WouldBlock` 的 `read` 调用。每个客户端每次事件最多读 16 次，还有数据的话留到下一轮继续处理（通过 `dont_wait`，对应 Redis 的 `AE_DONT_WAIT`），防止一个 pipeline 很深的客户端拖住其他客户端。
 
 过期时间直接存在每个 key 的条目里，没有设置 TTL 的 key 查找时没有任何额外开销。过期的 key 在被访问时删除，同时按 Redis 的主动过期策略清理：从带 TTL 的 key 中随机抽取 20 个，删除其中已过期的；如果过期的超过 25% 就继续下一轮，每次定时任务最多占用 25ms。
-
-mio 是边缘触发的，所以每次都要把 socket 读空。如果一次读到的数据比缓冲区小，就说明已经读空，可以省掉一次只会返回 `WouldBlock` 的 `read` 调用。每个客户端一轮最多读 16 次，防止一个 pipeline 很深的客户端拖住其他客户端。
 
 ## 代码结构
 
 ```
 src/
   main.rs     命令行参数和启动（全局分配器使用 mimalloc）
-  server.rs   事件循环、客户端、读写路径
+  ae.rs       事件循环：文件事件、时间事件（对应 Redis 的 ae.c）
+  server.rs   接受连接、读取/执行/回复、定时任务（对应 Redis 的 networking.c）
   resp.rs     RESP 解析和回复写入
   cmd.rs      命令表和各命令实现
   db.rs       keyspace 和值类型
 tests/        基于 TCP 的端到端测试
-bench.sh      用 redis-benchmark 压测，并与 redis-server 对比
+bench.sh      用 redis-benchmark 与 redis-server 对比压测
 ```
 
 | 类型 | 实现 |
@@ -78,17 +86,30 @@ bench.sh      用 redis-benchmark 压测，并与 redis-server 对比
 
 ## 性能
 
+在一台 8 核 Linux 虚拟机上，与官方 **Redis 8.12.0**（源码编译，jemalloc，关闭持久化）对比。两个服务端各绑定 2 个 CPU 核，`redis-benchmark` 以 4 线程运行在另外 4 个核上，50 个连接，10 万个随机 key。吞吐量取 2 轮的平均值，P 为 pipeline 深度。
+
+| 命令 | P=1 redis | P=1 rotom | P=10 redis | P=10 rotom | P=50 redis | P=50 rotom |
+|---|---:|---:|---:|---:|---:|---:|
+| SET | 68k | 86k (1.26x) | 533k | 733k (1.37x) | 1.41M | 2.66M (1.88x) |
+| GET | 74k | 87k (1.18x) | 563k | 664k (1.18x) | 1.74M | 2.78M (1.60x) |
+| INCR | 70k | 85k (1.22x) | 581k | 737k (1.27x) | 1.60M | 2.22M (1.39x) |
+| LPUSH | 79k | 85k (1.08x) | 610k | 889k (1.46x) | 1.48M | 3.08M (2.08x) |
+| RPUSH | 75k | 89k (1.18x) | 634k | 862k (1.36x) | 1.63M | 3.07M (1.88x) |
+| HSET | 80k | 91k (1.14x) | 556k | 641k (1.15x) | 1.36M | 2.37M (1.75x) |
+| SADD | 76k | 87k (1.15x) | 586k | 792k (1.35x) | 1.58M | 2.75M (1.74x) |
+| ZADD | 76k | 78k (1.02x) | 421k | 459k (1.09x) | 757k | 1.35M (1.79x) |
+
+所有测试项的 p99 延迟都更低：P=1 时为 0.7~0.9ms，Redis 为 1.2~1.4ms；P=50 时为 1.1~2.9ms，Redis 为 2.4~5.0ms。
+
+需要注意：
+
+- rotom 处理每条命令时做的事情比 Redis 少得多：没有延迟统计、命令统计、keyspace 通知、ACL，也没有为主从复制做的处理。
+- rotom 用内存换速度：Redis 用紧凑的 listpack 存小集合，rotom 直接用哈希表、双端队列和 B 树。本次没有对比内存占用。
+- 在共享虚拟机上结果波动较大：部分测试项 rotom 两轮之间相差超过 35%（运行后可查看 `output/bench-raw.csv`）。P=50 时，rotom 可能已经受限于压测客户端本身。
+
+自己运行：
+
 ```bash
-./bench.sh        # 需要 redis-benchmark；装了 redis-server 时会一起对比
+./bench.sh                                   # 需要 redis-benchmark 和 redis-server
+REDIS_SERVER=/path/to/redis-server ROUNDS=5 ./bench.sh
 ```
-
-在一台 8 核 Linux 机器上，把当前版本与此前的 Go 版 rotom 做了对比（服务端和压测客户端绑在不同的 CPU 核上，50 个连接）。下表是 rotom 与 Go 版的吞吐量之比，只跑了一轮：
-
-| | P=1 | P=10 | P=50 |
-|---|---|---|---|
-| SET | 1.09 | 1.38 | 1.79 |
-| SADD | 1.34 | 1.11 | 2.00 |
-| ZADD | 1.18 | 2.14 | 3.11 |
-| GET | 1.20 | 1.00 | 0.95 |
-
-所有测试项的 p99 延迟都更低：P=1 时为 0.6~0.8ms，Go 版为 1.0~1.5ms。
