@@ -4,15 +4,17 @@
 
 English | [中文](README_CN.md)
 
-Rotom is a tiny Redis server written in Rust: as fast as possible, small enough to read in an afternoon, and running on Linux, macOS and Windows.
+Rotom is a tiny Redis server written in Rust: as fast as possible, small enough to read in an afternoon, for Linux and macOS.
 
 ## Features
 
-- Redis-style single-threaded event loop on [mio](https://github.com/tokio-rs/mio): epoll on Linux, kqueue on macOS/BSD, IOCP on Windows.
+- Redis-style single-threaded event loop on [mio](https://github.com/tokio-rs/mio): epoll on Linux, kqueue on macOS/BSD.
 - RESP2 protocol, multibulk and inline: works with any Redis client and with `redis-cli`.
 - Zero-copy request parsing; replies are written into reusable per-client buffers.
-- Strings, lists, hashes, sets and sorted sets.
-- A ~700 KB binary with five dependencies, plus libc on Unix (statically linked in the Docker image).
+- Strings, lists, hashes, sets and sorted sets, with key expiration.
+- Snapshots: `SAVE`, `BGSAVE`, redis-style `save` rules, and a final save on shutdown.
+- Flow control: a client that does not read its replies is paused, not buffered without bound.
+- A ~800 KB binary with seven small dependencies (statically linked in the Docker image).
 
 ## Quick start
 
@@ -21,26 +23,37 @@ cargo run --release -- --port 6379
 redis-cli -p 6379 ping
 ```
 
-or with Docker:
+or with Docker, keeping snapshots in a volume:
 
 ```bash
-docker build -t rotom . && docker run --rm -p 6379:6379 rotom
+docker build -t rotom . && docker run --rm -p 6379:6379 -v rotom-data:/data rotom
 ```
+
+Options, named after redis.conf:
+
+| Option | Default | |
+|---|---|---|
+| `--port` | `6379` | |
+| `--bind` | `0.0.0.0` | |
+| `--dir` | `.` | directory of the snapshot file |
+| `--dbfilename` | `dump.rdb` | |
+| `--save "<secs> <changes> ..."` | `"3600 1 300 100 60 10000"` | snapshot after `secs` seconds if at least `changes` writes happened; `""` disables |
 
 ## Commands
 
 | Type | Commands |
 |---|---|
-| keys | `DEL` `EXISTS` `TYPE` `DBSIZE` `FLUSHDB` |
+| keys | `DEL` `UNLINK` `EXISTS` `TYPE` `KEYS` `DBSIZE` `FLUSHDB` `FLUSHALL` |
 | expire | `EXPIRE` `PEXPIRE` `EXPIREAT` `PEXPIREAT` `[NX\|XX\|GT\|LT]` `TTL` `PTTL` `EXPIRETIME` `PEXPIRETIME` `PERSIST` |
-| string | `GET` `SET [NX\|XX] [GET] [EX\|PX\|EXAT\|PXAT\|KEEPTTL]` `SETEX` `PSETEX` `INCR` |
+| string | `GET` `SET [NX\|XX] [GET] [EX\|PX\|EXAT\|PXAT\|KEEPTTL]` `SETEX` `PSETEX` `MGET` `MSET` `INCR` `INCRBY` `DECR` `DECRBY` `APPEND` `STRLEN` |
 | list | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` |
 | hash | `HSET` `HGET` `HDEL` `HGETALL` |
 | set | `SADD` `SREM` `SPOP` `SCARD` `SMEMBERS` |
 | zset | `ZADD` `ZREM` `ZSCORE` `ZCARD` `ZRANGE ... [WITHSCORES]` |
-| server | `PING` `ECHO` `CONFIG GET` |
+| connection | `PING` `ECHO` `HELLO` (RESP2) `CLIENT ID\|GETNAME\|SETNAME\|SETINFO` `SELECT 0` `AUTH` |
+| server | `INFO` `CONFIG GET` `SAVE` `BGSAVE` `LASTSAVE` `SHUTDOWN [NOSAVE\|SAVE]` |
 
-Not supported yet: persistence, `SCAN`, and options of the collection commands such as `ZADD NX`.
+Not supported yet: the AOF, RESP3, `SCAN`, and options of the collection commands such as `ZADD NX`.
 
 ## How it works
 
@@ -63,23 +76,36 @@ mio is edge triggered, so a socket must be drained. A read shorter than the buff
 
 Expire times live inline in each key's entry, so a key without a TTL costs nothing extra to look up. Expired keys are removed when accessed, and by redis' active expire cycle: sample 20 keys with a TTL, delete the expired ones, repeat while more than 25% had expired, for at most 25 ms per cron.
 
+## Persistence
+
+rotom saves the whole keyspace to a snapshot file (`--dir`/`--dbfilename`), and loads it at startup:
+
+- `SAVE` writes it synchronously. `BGSAVE`, and the `save` rules checked every 100 ms by the cron, encode the keyspace on the event loop and write the file on a background thread.
+- On `SHUTDOWN`, SIGTERM or SIGINT, the server saves a final snapshot when save rules are configured, then exits. If that save fails it keeps running, like redis. A second signal exits at once.
+- The file is written to a temporary file, fsynced and renamed, so a crash leaves either the previous snapshot or the new one. It ends with a CRC32 checksum, and a corrupt file stops the server at startup instead of being loaded partially.
+
+The file format is rotom's own, not redis' RDB. Writes since the last snapshot are lost on a crash: there is no AOF yet.
+
 ## Code layout
 
 ```
 src/
-  main.rs     flags and startup (mimalloc as the global allocator)
+  main.rs     startup (mimalloc as the global allocator)
+  config.rs   command line options
   ae.rs       event loop: file events, time events (redis' ae.c)
-  server.rs   accept, read/execute/reply, cron (redis' networking.c)
+  server.rs   accept, read/execute/reply, flow control, cron (redis' networking.c)
   resp.rs     RESP parser and reply writer
-  cmd.rs      command table and handlers
-  db.rs       keyspace and value types
+  cmd/        command table and handlers, one file per type
+  db.rs       keyspace, expiration and value types
+  rdb.rs      snapshots
 tests/        end-to-end tests over TCP
 bench.sh      redis-benchmark against redis-server
 ```
 
 | Type | Representation |
 |---|---|
-| keyspace, hash, set | [hashbrown](https://github.com/rust-lang/hashbrown) with foldhash |
+| keyspace, hash | [hashbrown](https://github.com/rust-lang/hashbrown) with foldhash |
+| set | [indexmap](https://github.com/indexmap-rs/indexmap) `IndexSet`, for O(1) random `SPOP` |
 | keys with a TTL | [indexmap](https://github.com/indexmap-rs/indexmap) `IndexSet`, for O(1) random sampling |
 | list | `VecDeque` |
 | zset | member → score map + `BTreeSet<(score, member)>` |

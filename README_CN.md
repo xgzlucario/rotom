@@ -4,15 +4,17 @@
 
 中文 | [English](README.md)
 
-rotom 是一个用 Rust 编写的小型 Redis 服务器：追求极致的性能，代码量小到一个下午就能读完，支持 Linux、macOS 和 Windows。
+rotom 是一个用 Rust 编写的小型 Redis 服务器：追求极致的性能，代码量小到一个下午就能读完，支持 Linux 和 macOS。
 
 ## 特性
 
-- 基于 [mio](https://github.com/tokio-rs/mio) 实现 Redis 风格的单线程事件循环：Linux 上用 epoll，macOS/BSD 上用 kqueue，Windows 上用 IOCP
+- 基于 [mio](https://github.com/tokio-rs/mio) 实现 Redis 风格的单线程事件循环：Linux 上用 epoll，macOS/BSD 上用 kqueue
 - 兼容 RESP2 协议（multibulk 和 inline 两种格式），可以用任意 Redis 客户端或 `redis-cli` 连接
 - 请求解析零拷贝，回复写入每个客户端可复用的缓冲区
-- 支持 String、List、Hash、Set、ZSet
-- 二进制约 700KB，只有 5 个依赖，Unix 上另有 libc（Docker 镜像中为静态链接）
+- 支持 String、List、Hash、Set、ZSet，以及 key 过期
+- 快照持久化：`SAVE`、`BGSAVE`、Redis 风格的 `save` 规则，以及退出时自动保存
+- 流控：不读取回复的客户端会被暂停，而不是无限缓冲回复
+- 二进制约 800KB，只有 7 个小依赖（Docker 镜像中为静态链接）
 
 ## 快速开始
 
@@ -21,26 +23,37 @@ cargo run --release -- --port 6379
 redis-cli -p 6379 ping
 ```
 
-或者使用 Docker：
+或者使用 Docker，快照保存在 volume 中：
 
 ```bash
-docker build -t rotom . && docker run --rm -p 6379:6379 rotom
+docker build -t rotom . && docker run --rm -p 6379:6379 -v rotom-data:/data rotom
 ```
+
+启动参数，命名沿用 redis.conf：
+
+| 参数 | 默认值 | |
+|---|---|---|
+| `--port` | `6379` | |
+| `--bind` | `0.0.0.0` | |
+| `--dir` | `.` | 快照文件所在目录 |
+| `--dbfilename` | `dump.rdb` | |
+| `--save "<秒> <修改次数> ..."` | `"3600 1 300 100 60 10000"` | 距上次保存超过指定秒数、且至少有指定次数的写入时，自动保存快照；`""` 表示关闭 |
 
 ## 命令
 
 | 类型 | 命令 |
 |---|---|
-| keys | `DEL` `EXISTS` `TYPE` `DBSIZE` `FLUSHDB` |
+| keys | `DEL` `UNLINK` `EXISTS` `TYPE` `KEYS` `DBSIZE` `FLUSHDB` `FLUSHALL` |
 | expire | `EXPIRE` `PEXPIRE` `EXPIREAT` `PEXPIREAT` `[NX\|XX\|GT\|LT]` `TTL` `PTTL` `EXPIRETIME` `PEXPIRETIME` `PERSIST` |
-| string | `GET` `SET [NX\|XX] [GET] [EX\|PX\|EXAT\|PXAT\|KEEPTTL]` `SETEX` `PSETEX` `INCR` |
+| string | `GET` `SET [NX\|XX] [GET] [EX\|PX\|EXAT\|PXAT\|KEEPTTL]` `SETEX` `PSETEX` `MGET` `MSET` `INCR` `INCRBY` `DECR` `DECRBY` `APPEND` `STRLEN` |
 | list | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` |
 | hash | `HSET` `HGET` `HDEL` `HGETALL` |
 | set | `SADD` `SREM` `SPOP` `SCARD` `SMEMBERS` |
 | zset | `ZADD` `ZREM` `ZSCORE` `ZCARD` `ZRANGE ... [WITHSCORES]` |
-| server | `PING` `ECHO` `CONFIG GET` |
+| connection | `PING` `ECHO` `HELLO`（RESP2）`CLIENT ID\|GETNAME\|SETNAME\|SETINFO` `SELECT 0` `AUTH` |
+| server | `INFO` `CONFIG GET` `SAVE` `BGSAVE` `LASTSAVE` `SHUTDOWN [NOSAVE\|SAVE]` |
 
-暂不支持：持久化、`SCAN`，以及集合类命令的选项（如 `ZADD NX`）。
+暂不支持：AOF、RESP3、`SCAN`，以及集合类命令的选项（如 `ZADD NX`）。
 
 ## 实现原理
 
@@ -63,23 +76,36 @@ mio 是边缘触发的，所以每次都要把 socket 读空。如果一次读�
 
 过期时间直接存在每个 key 的条目里，没有设置 TTL 的 key 查找时没有任何额外开销。过期的 key 在被访问时删除，同时按 Redis 的主动过期策略清理：从带 TTL 的 key 中随机抽取 20 个，删除其中已过期的；如果过期的超过 25% 就继续下一轮，每次定时任务最多占用 25ms。
 
+## 持久化
+
+rotom 把整个 keyspace 保存为一个快照文件（`--dir`/`--dbfilename`），启动时自动加载：
+
+- `SAVE` 同步写入。`BGSAVE` 以及定时任务每 100ms 检查一次的 `save` 规则，会在事件循环中编码数据，再由后台线程写文件。
+- 收到 `SHUTDOWN`、SIGTERM 或 SIGINT 时，如果配置了 save 规则，会先保存最后一次快照再退出；保存失败则继续运行，和 Redis 一致。再收到一次信号会立即退出。
+- 文件先写到临时文件，fsync 后再重命名，崩溃时留下的要么是旧快照，要么是新快照。文件末尾带 CRC32 校验，文件损坏时启动直接报错，不会只加载一部分数据。
+
+文件格式是 rotom 自己的，不是 Redis 的 RDB。暂时没有 AOF，崩溃时会丢失上次快照之后的写入。
+
 ## 代码结构
 
 ```
 src/
-  main.rs     命令行参数和启动（全局分配器使用 mimalloc）
+  main.rs     启动（全局分配器使用 mimalloc）
+  config.rs   命令行参数
   ae.rs       事件循环：文件事件、时间事件（对应 Redis 的 ae.c）
-  server.rs   接受连接、读取/执行/回复、定时任务（对应 Redis 的 networking.c）
+  server.rs   接受连接、读取/执行/回复、流控、定时任务（对应 Redis 的 networking.c）
   resp.rs     RESP 解析和回复写入
-  cmd.rs      命令表和各命令实现
-  db.rs       keyspace 和值类型
+  cmd/        命令表和各命令实现，每种类型一个文件
+  db.rs       keyspace、过期和值类型
+  rdb.rs      快照
 tests/        基于 TCP 的端到端测试
 bench.sh      用 redis-benchmark 与 redis-server 对比压测
 ```
 
 | 类型 | 实现 |
 |---|---|
-| keyspace、hash、set | [hashbrown](https://github.com/rust-lang/hashbrown)，使用 foldhash |
+| keyspace、hash | [hashbrown](https://github.com/rust-lang/hashbrown)，使用 foldhash |
+| set | [indexmap](https://github.com/indexmap-rs/indexmap) 的 `IndexSet`，`SPOP` 随机取元素为 O(1) |
 | 带 TTL 的 key | [indexmap](https://github.com/indexmap-rs/indexmap) 的 `IndexSet`，支持 O(1) 随机抽样 |
 | list | `VecDeque` |
 | zset | member → score 映射 + `BTreeSet<(score, member)>` |

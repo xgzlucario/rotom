@@ -1,5 +1,5 @@
 //! ae: a small event library modeled after redis' `ae.c`, on top of mio
-//! (epoll on Linux, kqueue on macOS/BSD, IOCP on Windows).
+//! (epoll on Linux, kqueue on macOS/BSD).
 //!
 //! - File events: `create_file_event` registers a handler for the readable
 //!   and/or writable events of a socket, `delete_file_event` removes them.
@@ -224,6 +224,9 @@ impl<S> EventLoop<S> {
     pub fn process_events(&mut self, state: &mut S) -> io::Result<()> {
         if let Some(before_sleep) = self.before_sleep {
             before_sleep(state, self);
+            if self.stopped {
+                return Ok(());
+            }
         }
         let timeout = self.poll_timeout();
         self.dont_wait = false;

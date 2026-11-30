@@ -6,13 +6,16 @@
 //! the keys with a TTL like redis does.
 
 use hashbrown::hash_map::EntryRef;
-use hashbrown::{DefaultHashBuilder, HashMap, HashSet};
+use hashbrown::{DefaultHashBuilder, HashMap};
 use indexmap::IndexSet;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub type Key = Box<[u8]>;
+
+/// A set supporting O(1) random access, for SPOP.
+pub type Set = IndexSet<Key, DefaultHashBuilder>;
 
 /// The current unix time in milliseconds.
 pub fn now_ms() -> i64 {
@@ -181,6 +184,29 @@ impl Db {
         }
     }
 
+    /// Removes `key` and returns its value if it was live.
+    pub fn take(&mut self, key: &[u8]) -> Option<Value> {
+        let e = self.map.remove(key)?;
+        track(&mut self.volatile, key, e.expire_at, 0);
+        (!expired(e.expire_at)).then_some(e.value)
+    }
+
+    /// Iterates live keys with their value and expire time (0 if none).
+    pub fn iter(&self) -> impl Iterator<Item = (&[u8], &Value, i64)> {
+        let now = now_ms();
+        self.map
+            .iter()
+            .filter(move |(_, e)| e.expire_at == 0 || e.expire_at > now)
+            .map(|(k, e)| (&**k, &e.value, e.expire_at))
+    }
+
+    /// Inserts or replaces `key`, e.g. when loading a snapshot.
+    pub fn restore(&mut self, key: Key, value: Value, expire_at: i64) {
+        let old = self.map.get(&key).map_or(0, |e| e.expire_at);
+        track(&mut self.volatile, &key, old, expire_at);
+        self.map.insert(key, Entry { value, expire_at });
+    }
+
     /// Removes `key`, reporting whether a live key was removed.
     pub fn remove(&mut self, key: &[u8]) -> bool {
         match self.map.remove(key) {
@@ -217,8 +243,8 @@ impl Db {
         }
     }
 
-    fn rand(&mut self) -> u64 {
-        // xorshift64*
+    /// A pseudo-random number (xorshift64*), for sampling.
+    pub fn rand(&mut self) -> u64 {
         self.rng ^= self.rng >> 12;
         self.rng ^= self.rng << 25;
         self.rng ^= self.rng >> 27;
@@ -260,11 +286,22 @@ pub enum Value {
     Str(Vec<u8>),
     List(VecDeque<Key>),
     Hash(HashMap<Key, Key>),
-    Set(HashSet<Key>),
+    Set(Set),
     ZSet(Box<ZSet>),
 }
 
 impl Value {
+    /// The number of elements (1 for a string): what freeing it costs.
+    pub fn elements(&self) -> usize {
+        match self {
+            Value::Str(_) => 1,
+            Value::List(l) => l.len(),
+            Value::Hash(h) => h.len(),
+            Value::Set(s) => s.len(),
+            Value::ZSet(z) => z.len(),
+        }
+    }
+
     pub fn type_name(&self) -> &'static str {
         match self {
             Value::Str(_) => "string",
@@ -419,7 +456,7 @@ mod tests {
         assert_eq!(db.expire_at(b"l"), Some(t));
         // an expired container is replaced, without its TTL
         assert!(db.set_expire_at(b"l", now_ms() - 1));
-        let v = db.get_or_insert_with(b"l", || Value::Set(HashSet::new()));
+        let v = db.get_or_insert_with(b"l", || Value::Set(Set::default()));
         assert_eq!(v.type_name(), "set");
         assert_eq!(db.expire_at(b"l"), Some(0));
         check(db);

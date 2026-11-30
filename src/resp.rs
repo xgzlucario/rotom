@@ -224,6 +224,11 @@ impl Writer {
         self.buf.clear();
     }
 
+    /// Discards the first `n` bytes, e.g. output already sent.
+    pub fn consume(&mut self, n: usize) {
+        self.buf.drain(..n);
+    }
+
     /// Discards everything written after the first `n` bytes.
     pub fn truncate(&mut self, n: usize) {
         self.buf.truncate(n);

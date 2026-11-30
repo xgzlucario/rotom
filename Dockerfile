@@ -12,5 +12,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM scratch
 COPY --from=builder /rotom /rotom
+# snapshots (dump.rdb) are written here
+VOLUME /data
+WORKDIR /data
 EXPOSE 6379
 ENTRYPOINT ["/rotom"]

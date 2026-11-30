@@ -41,7 +41,7 @@ tmp=$(mktemp -d)
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
 cargo build --release -q
-pin "$ROTOM_CPUS" ./target/release/rotom --port "$ROTOM_PORT" >/dev/null 2>&1 &
+pin "$ROTOM_CPUS" ./target/release/rotom --port "$ROTOM_PORT" --save "" >/dev/null 2>&1 &
 pin "$REDIS_CPUS" "$REDIS_SERVER" --port "$REDIS_PORT" --save "" --appendonly no \
     --dir "$tmp" >/dev/null 2>&1 &
 for port in $REDIS_PORT $ROTOM_PORT; do
