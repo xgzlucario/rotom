@@ -358,7 +358,33 @@ fn free_port() -> u16 {
 }
 
 /// Runs the rotom binary through `sh`, so that `prefix` can set limits.
-fn spawn_rotom(prefix: &str, args: &str) -> Child {
+/// A spawned server, killed when dropped: a failing test does not leave
+/// it running.
+struct Rotom(Child);
+
+impl std::ops::Deref for Rotom {
+    type Target = Child;
+    fn deref(&self) -> &Child {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Rotom {
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
+
+impl Drop for Rotom {
+    fn drop(&mut self) {
+        if let Ok(None) = self.0.try_wait() {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+fn spawn_rotom(prefix: &str, args: &str) -> Rotom {
     let bin = env!("CARGO_BIN_EXE_rotom");
     Command::new("sh")
         .arg("-c")
@@ -366,6 +392,7 @@ fn spawn_rotom(prefix: &str, args: &str) -> Child {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
+        .map(Rotom)
         .unwrap()
 }
 
@@ -452,6 +479,4 @@ fn accept_recovers_from_fd_exhaustion() {
         let ok = c.read_exact(&mut buf).is_ok() && &buf == b"+PONG\r\n";
         assert!(ok, "waiting connection {i} not served");
     }
-    child.kill().unwrap();
-    child.wait().unwrap();
 }

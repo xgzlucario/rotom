@@ -112,39 +112,39 @@ bench.sh      redis-benchmark against redis-server
 
 ## Benchmark
 
-rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence off) on an 8-core Linux VM: each server pinned to 2 cores, `redis-benchmark` with 4 threads on the other 4 cores, 50 clients, 100k random keys. Throughput and latency are the means of 2 rounds; P is the pipeline depth, and the ratios are rotom / Redis.
+rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence off) on an 8-core Linux VM: each server pinned to 2 cores, `redis-benchmark` with 4 threads on the other 4 cores, 50 clients, 100k random keys. Throughput and latency are the medians of 2 rounds (with rotom's snapshots off); P is the pipeline depth, and the ratios are rotom / Redis.
 
 ### Throughput (requests/s, higher is better)
 
 | Command | P=1 Redis | P=1 rotom | P=10 Redis | P=10 rotom | P=50 Redis | P=50 rotom |
 |---|---:|---:|---:|---:|---:|---:|
-| SET | 68k | 86k (1.26x) | 533k | 733k (1.37x) | 1.41M | 2.66M (1.88x) |
-| GET | 74k | 87k (1.18x) | 563k | 664k (1.18x) | 1.74M | 2.78M (1.60x) |
-| INCR | 70k | 85k (1.22x) | 581k | 737k (1.27x) | 1.60M | 2.22M (1.39x) |
-| LPUSH | 79k | 85k (1.08x) | 610k | 889k (1.46x) | 1.48M | 3.08M (2.08x) |
-| RPUSH | 75k | 89k (1.18x) | 634k | 862k (1.36x) | 1.63M | 3.07M (1.88x) |
-| HSET | 80k | 91k (1.14x) | 556k | 641k (1.15x) | 1.36M | 2.37M (1.75x) |
-| SADD | 76k | 87k (1.15x) | 586k | 792k (1.35x) | 1.58M | 2.75M (1.74x) |
-| ZADD | 76k | 78k (1.02x) | 421k | 459k (1.09x) | 757k | 1.35M (1.79x) |
+| SET | 65k | 80k (1.24x) | 615k | 857k (1.39x) | 1.28M | 3.08M (2.40x) |
+| GET | 77k | 92k (1.19x) | 576k | 690k (1.20x) | 1.58M | 2.57M (1.63x) |
+| INCR | 78k | 100k (1.28x) | 576k | 638k (1.11x) | 1.60M | 2.34M (1.46x) |
+| LPUSH | 79k | 105k (1.32x) | 606k | 750k (1.24x) | 1.54M | 3.19M (2.08x) |
+| RPUSH | 81k | 100k (1.23x) | 585k | 753k (1.29x) | 1.62M | 3.24M (2.00x) |
+| HSET | 76k | 96k (1.26x) | 566k | 653k (1.15x) | 1.41M | 2.93M (2.08x) |
+| SADD | 79k | 92k (1.16x) | 576k | 638k (1.11x) | 1.56M | 2.79M (1.79x) |
+| ZADD | 65k | 89k (1.37x) | 453k | 525k (1.16x) | 763k | 1.36M (1.79x) |
 
 ### p99 latency (ms, lower is better)
 
 | Command | P=1 Redis | P=1 rotom | P=10 Redis | P=10 rotom | P=50 Redis | P=50 rotom |
 |---|---:|---:|---:|---:|---:|---:|
-| SET | 1.44 | 0.91 (0.63x) | 1.77 | 0.95 (0.54x) | 2.97 | 1.34 (0.45x) |
-| GET | 1.31 | 0.79 (0.60x) | 1.71 | 1.19 (0.70x) | 2.40 | 1.31 (0.55x) |
-| INCR | 1.40 | 0.74 (0.53x) | 1.67 | 0.97 (0.58x) | 2.56 | 1.88 (0.73x) |
-| LPUSH | 1.23 | 0.75 (0.61x) | 1.56 | 0.69 (0.44x) | 2.77 | 1.10 (0.40x) |
-| RPUSH | 1.34 | 0.72 (0.54x) | 1.53 | 0.74 (0.49x) | 2.55 | 1.07 (0.42x) |
-| HSET | 1.22 | 0.78 (0.64x) | 1.71 | 1.09 (0.64x) | 3.20 | 1.55 (0.49x) |
-| SADD | 1.27 | 0.77 (0.60x) | 1.65 | 0.83 (0.50x) | 2.66 | 1.30 (0.49x) |
-| ZADD | 1.25 | 0.84 (0.67x) | 2.29 | 1.58 (0.69x) | 5.03 | 2.92 (0.58x) |
+| SET | 1.46 | 0.73 (0.50x) | 1.48 | 0.76 (0.51x) | 3.46 | 1.08 (0.31x) |
+| GET | 1.19 | 0.70 (0.59x) | 1.61 | 0.92 (0.57x) | 2.76 | 1.38 (0.50x) |
+| INCR | 1.19 | 0.58 (0.49x) | 1.65 | 0.99 (0.60x) | 2.50 | 1.49 (0.60x) |
+| LPUSH | 1.23 | 0.58 (0.47x) | 1.61 | 0.81 (0.50x) | 2.66 | 1.02 (0.38x) |
+| RPUSH | 1.15 | 0.66 (0.57x) | 1.72 | 0.79 (0.46x) | 2.50 | 1.06 (0.42x) |
+| HSET | 1.24 | 0.62 (0.50x) | 1.71 | 1.01 (0.59x) | 2.90 | 1.19 (0.41x) |
+| SADD | 1.22 | 0.67 (0.55x) | 1.59 | 1.02 (0.64x) | 2.61 | 1.17 (0.45x) |
+| ZADD | 1.42 | 0.68 (0.48x) | 2.02 | 1.38 (0.68x) | 5.01 | 2.78 (0.56x) |
 
 Keep in mind:
 
 - rotom does much less per command than Redis: no latency tracking, command stats, keyspace notifications, ACLs or replication hooks.
 - rotom trades memory for speed: Redis keeps small collections in compact listpacks, rotom uses plain hash tables, deques and B-trees. Memory usage was not compared.
-- Results are noisy on a shared VM: rotom's two rounds differed by more than 35% in some tests (see `output/bench-raw.csv` after a run). At P=50, rotom may be limited by the benchmark client.
+- Results are noisy on a shared VM: both servers' results differed by up to 40% between the two rounds in some tests (see `output/bench-raw.csv` after a run). At P=50, rotom may be limited by the benchmark client.
 
 Run it yourself:
 

@@ -7,14 +7,14 @@
 # Both servers run with persistence off, redis on port 16380 and rotom on
 # 16381, pinned to separate cores from the client (linux). Each round runs
 # every test on both servers in turn; the reported rps and p99 are the
-# medians over the rounds. Each test sends REQUESTS * min(pipeline, 20)
+# medians over the rounds. Each test sends REQUESTS * min(pipeline, 50)
 # requests. Results are written to output/bench.csv.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 COMMANDS=${COMMANDS:-set,get,incr,lpush,rpush,hset,sadd,zadd}
 PIPELINES=${PIPELINES:-1 10 50}
-REQUESTS=${REQUESTS:-1000000}
+REQUESTS=${REQUESTS:-300000}
 ROUNDS=${ROUNDS:-3}
 CLIENTS=${CLIENTS:-50}
 KEYSPACE=${KEYSPACE:-100000}
@@ -53,7 +53,7 @@ echo "redis $redis_version vs rotom, $ROUNDS rounds"
 bench() { # name port pipeline -> lines "name,pipeline,test,rps,p99"
     # Scale requests with the pipeline: redis-benchmark's clock is coarse,
     # so a test must run for seconds to give a meaningful rate.
-    local n=$((REQUESTS * ($3 < 20 ? $3 : 20)))
+    local n=$((REQUESTS * ($3 < 50 ? $3 : 50)))
     redis-cli -p "$2" flushdb >/dev/null
     pin "$BENCH_CPUS" redis-benchmark -p "$2" -P "$3" -n "$n" -c "$CLIENTS" -r "$KEYSPACE" \
         --threads "$THREADS" -t "$COMMANDS" --csv \
