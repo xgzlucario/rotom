@@ -1,13 +1,7 @@
-coverage.*
-*.aof
-.idea/
-redis
-rotom
-bench/
-*.rdb
+/target
 output/
-
-# go test binaries and profiles
-*.test
-*.prof
+.idea/
+.vscode/
+*.rdb
+*.aof
 appendonlydir/

@@ -1,39 +1,16 @@
-FROM golang:1.26-alpine AS builder
-
-LABEL stage=gobuilder \
-      mainatiner=https://github.com/xgzlucario/rotom
-
-ENV CGO_ENABLED 0
-ENV GOPROXY https://goproxy.cn,direct
-
-ARG BUILD_TIME
-
+# A static (musl) binary on an empty image.
+FROM rust:1-alpine AS builder
+RUN apk add --no-cache musl-dev
+# no debug info in the image
+ENV CARGO_PROFILE_RELEASE_DEBUG=false CARGO_PROFILE_RELEASE_STRIP=true
 WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+COPY src src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    cargo build --release && cp target/release/rotom /rotom
 
-# 挂载本地缓存加速
-VOLUME ["/go/pkg/mod", "/go/cache"]
-
-COPY . .
-
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    go build -ldflags="-s -w -X main.buildTime=${BUILD_TIME}" -o rotom .
-
-FROM alpine:latest
-
-ENV TZ Asia/Shanghai
-RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apk/repositories
-RUN apk add --no-cache ca-certificates tzdata && \
-    update-ca-certificates
-
-RUN apk --no-cache add redis bash
-
-VOLUME /data
-WORKDIR /data
-
-COPY --from=builder /build/rotom /data/rotom
-COPY rotom.toml /etc/rotom/rotom.toml
-
+FROM scratch
+COPY --from=builder /rotom /rotom
 EXPOSE 6379
-
-CMD ["./rotom", "-conf", "/etc/rotom/rotom.toml"]
+ENTRYPOINT ["/rotom"]

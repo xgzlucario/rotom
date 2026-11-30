@@ -1,138 +1,94 @@
 # Rotom
 
-![](https://img.shields.io/github/languages/code-size/xgzlucario/rotom.svg) [![codecov](https://codecov.io/gh/xgzlucario/rotom/graph/badge.svg?token=2V0HJ4KO3E)](https://codecov.io/gh/xgzlucario/rotom) [![tests](https://github.com/xgzlucario/rotom/actions/workflows/rotom.yml/badge.svg)](https://github.com/xgzlucario/rotom/actions/workflows/rotom.yml) [![Mentioned in Awesome Go](https://awesome.re/mentioned-badge.svg)](https://github.com/avelino/awesome-go)
+[![tests](https://github.com/xgzlucario/rotom/actions/workflows/rotom.yml/badge.svg)](https://github.com/xgzlucario/rotom/actions/workflows/rotom.yml)
 
 中文 | [English](README.md)
 
-## 介绍
-
-这里是 rotom，一个使用 Go 编写的高性能，低延迟的 tiny Redis Server。基于 IO 多路复用还原了 Redis 中的 AeLoop 核心事件循环机制。
+rotom 是一个用 Rust 编写的小型 Redis 服务器：追求极致的性能，代码量小到一个下午就能读完，支持 Linux、macOS 和 Windows。
 
 ## 特性
 
-- 还原了 Redis 中的 AeLoop 单线程事件循环，Linux 上基于 epoll，macOS/BSD 上基于 kqueue
-- 非常好的优化，达到原生 Redis 的性能
-- 兼容 Redis RESP 协议，可以使用任何 redis 客户端连接
-- 实现了 String, Hash, Set, List, ZSet 数据结构
-- 支持 RDB 和 AOF 持久化，AOF 采用 Redis 7 的 multi-part 结构，支持后台重写
-- 支持 20 多种常用命令
+- 基于 [mio](https://github.com/tokio-rs/mio) 实现 Redis 风格的单线程事件循环：Linux 上用 epoll，macOS/BSD 上用 kqueue，Windows 上用 IOCP
+- 兼容 RESP2 协议（multibulk 和 inline 两种格式），可以用任意 Redis 客户端或 `redis-cli` 连接
+- 请求解析零拷贝，回复写入每个客户端可复用的缓冲区
+- 支持 String、List、Hash、Set、ZSet
+- 二进制约 700KB，只有 5 个依赖，Unix 上另有 libc（Docker 镜像中为静态链接）
 
-## AELoop 事件循环
+## 快速开始
 
-AeLoop(Async Event Loop) 是 Redis 的核心异步事件驱动机制，主要有以下部分：
+```bash
+cargo run --release -- --port 6379
+redis-cli -p 6379 ping
+```
+
+或者使用 Docker：
+
+```bash
+docker build -t rotom . && docker run --rm -p 6379:6379 rotom
+```
+
+## 命令
+
+| 类型 | 命令 |
+|---|---|
+| keys | `DEL` `EXISTS` `TYPE` `DBSIZE` `FLUSHDB` |
+| expire | `EXPIRE` `PEXPIRE` `EXPIREAT` `PEXPIREAT` `[NX\|XX\|GT\|LT]` `TTL` `PTTL` `EXPIRETIME` `PEXPIRETIME` `PERSIST` |
+| string | `GET` `SET [NX\|XX] [GET] [EX\|PX\|EXAT\|PXAT\|KEEPTTL]` `SETEX` `PSETEX` `INCR` |
+| list | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` |
+| hash | `HSET` `HGET` `HDEL` `HGETALL` |
+| set | `SADD` `SREM` `SPOP` `SCARD` `SMEMBERS` |
+| zset | `ZADD` `ZREM` `ZSCORE` `ZCARD` `ZRANGE ... [WITHSCORES]` |
+| server | `PING` `ECHO` `CONFIG GET` |
+
+暂不支持：持久化、`SCAN`，以及集合类命令的选项（如 `ZADD NX`）。
+
+## 实现原理
 
 ![img](asserts/aeloop.png)
 
-1. FileEvent：使用 IO 多路复用处理网络 socket 上的读写事件。事件分为 `READABLE` 和 `WRITABLE`
-2. TimeEvent：处理需要延迟执行或定时执行的任务，如每隔 `100ms` 进行过期淘汰
-3. 当事件就绪时，通过该事件绑定的回调函数进行处理
+和 Redis 的 `ae` 一样，所有客户端都由一个线程处理：
 
-在 rotom 内部实现中，还原了 Redis 中的 AeLoop 事件循环机制，具体来说：
+1. socket 可读时，把数据读进客户端的查询缓冲区，执行其中所有完整的命令，回复追加到客户端的回复缓冲区。
+2. 事件循环再次等待前，直接把排队的回复写入 socket。只有 socket 缓冲区写不下时，才注册可写事件。
+3. 每 100ms 执行一次定时任务，删除过期的 key。
 
-1. 当一个新的 tcp 连接到达时，`acceptHandler` 以非阻塞方式接受连接，并注册读事件
-2. 读事件就绪时，`readQueryFromClient` 将数据读入客户端的 `queryBuf`
-3. `processInputBuffer` 解析并执行 `queryBuf` 中所有完整的命令，回复追加到客户端的回复缓冲区，写命令追加到 AOF 缓冲区
-4. 事件循环进入等待前，`beforeSleep` 先写 AOF 缓冲区，再直接把回复写入 socket。只有 socket 缓冲区写不下时才注册写事件，由 `sendReplyToClient` 继续发送
+过期时间直接存在每个 key 的条目里，没有设置 TTL 的 key 查找时没有任何额外开销。过期的 key 在被访问时删除，同时按 Redis 的主动过期策略清理：从带 TTL 的 key 中随机抽取 20 个，删除其中已过期的；如果过期的超过 25% 就继续下一轮，每次定时任务最多占用 25ms。
 
-## 数据结构
-
-rotom 在数据结构上做了许多优化：
-
-- dict：移植自 Redis 的 dict，支持渐进式 rehash 和反向二进制 `SCAN` 游标。entry 本身就是桶链表节点，过期时间内联存储
-- hash：`zipmap`，所有值紧凑存放在一个字节数组中，另有 field -> offset 索引
-- set：较小时使用 `zipset`（基于 listpack），变大后转为哈希集合
-- list：`quicklist`，由 listpack 组成的双向链表
-- zset：较小时使用 `zipzset`（有序 listpack），变大后转为 map + 带 span 的跳表（rank 和区间查询 O(log n)）
-
-`listpack` 是 Redis 用来替代 `ziplist` 的紧凑列表：每个 entry 的长度在两端都有记录，可以双向遍历，也不存在级联更新问题。
+mio 是边缘触发的，所以每次都要把 socket 读空。如果一次读到的数据比缓冲区小，就说明已经读空，可以省掉一次只会返回 `WouldBlock` 的 `read` 调用。每个客户端一轮最多读 16 次，防止一个 pipeline 很深的客户端拖住其他客户端。
 
 ## 代码结构
 
 ```
-main.go                 参数、日志、启动
-internal/
-  ae/        事件循环（linux 上用 epoll，darwin/bsd 上用 kqueue）
-  net/       非阻塞 socket 系统调用
-  resp/      RESP 请求解析与回复写入（零分配）
-  server/    客户端、请求处理、AOF/RDB 接入
-  command/   命令表与命令实现
-  db/        键空间：dict、过期、值类型、RDB
-  aof/       multi-part AOF 与重写
-  codec/     RDB 二进制编码
-  listpack/  hash/  list/  set/  zset/     数据结构
-  config/    toml 配置
-  fileutil/  原子写文件
+src/
+  main.rs     命令行参数和启动（全局分配器使用 mimalloc）
+  server.rs   事件循环、客户端、读写路径
+  resp.rs     RESP 解析和回复写入
+  cmd.rs      命令表和各命令实现
+  db.rs       keyspace 和值类型
+tests/        基于 TCP 的端到端测试
+bench.sh      用 redis-benchmark 压测，并与 redis-server 对比
 ```
 
-## 持久化
-
-开启 `appendonly = true` 后，AOF 是一个目录，结构与 Redis 7 的 multi-part AOF 相同：
-
-```
-appendonlydir/
-  appendonly.aof.manifest      下面这些文件及其加载顺序
-  appendonly.aof.3.base.rdb    上次重写生成的快照
-  appendonly.aof.7.incr.aof    快照之后写入的命令
-```
-
-执行 `BGREWRITEAOF`，或者 AOF 增长超过 `auto-aof-rewrite-percentage` / `auto-aof-rewrite-min-size` 时，会触发重写，不需要 fork：先同步编码数据集，同时把后续写命令切到新的 incr 文件；快照在后台写盘，确认落盘后再切换 manifest。任何时刻崩溃，manifest 指向的文件组合都是完整的数据集。
-
-编码快照这一步会阻塞事件循环，大约每 10 万个 key 30ms，而 Redis 的 fork 几乎不阻塞。最后一个 incr 文件末尾如果有崩溃时写了一半的命令，加载时会自动截掉。旧版本的单文件 `appendonly.aof` 启动时会被自动移进目录。
+| 类型 | 实现 |
+|---|---|
+| keyspace、hash、set | [hashbrown](https://github.com/rust-lang/hashbrown)，使用 foldhash |
+| 带 TTL 的 key | [indexmap](https://github.com/indexmap-rs/indexmap) 的 `IndexSet`，支持 O(1) 随机抽样 |
+| list | `VecDeque` |
+| zset | member → score 映射 + `BTreeSet<(score, member)>` |
 
 ## 性能
 
-![img](asserts/bench.jpg)
-
-测试将在同一台机器上，关闭 `appendonly`，并使用 `redis-benchmark` 工具测试不同命令的 qps。
-
-```
-goos: linux
-goarch: amd64
-pkg: github.com/xgzlucario/rotom
-cpu: 13th Gen Intel(R) Core(TM) i5-13600KF
-```
-
-## 计划
-
-- LRU 缓存及内存淘汰支持
-- 兼容更多常用命令
-
-## 使用
-
-**本机运行**
-
-首先克隆项目到本地：
-
 ```bash
-git clone https://github.com/xgzlucario/rotom
+./bench.sh        # 需要 redis-benchmark；装了 redis-server 时会一起对比
 ```
 
-确保本地 golang 环境 `>= 1.22`，在项目目录下执行 `go run .` 启动服务，默认监听 `6379` 端口：
+在一台 8 核 Linux 机器上，把当前版本与此前的 Go 版 rotom 做了对比（服务端和压测客户端绑在不同的 CPU 核上，50 个连接）。下表是 rotom 与 Go 版的吞吐量之比，只跑了一轮：
 
-```
-$ go run .
-2024-07-18 23:37:13 DBG 
- ________      _____                  
- ___  __ \_______  /_____________ ___   Rotom 64 bit (amd64/linux)
- __  /_/ /  __ \  __/  __ \_  __ '__ \  Port: 6379, Pid: 15817
- _  _, _// /_/ / /_ / /_/ /  / / / / /  Build: 
- /_/ |_| \____/\__/ \____//_/ /_/ /_/
+| | P=1 | P=10 | P=50 |
+|---|---|---|---|
+| SET | 1.09 | 1.38 | 1.79 |
+| SADD | 1.34 | 1.11 | 2.00 |
+| ZADD | 1.18 | 2.14 | 3.11 |
+| GET | 1.20 | 1.00 | 0.95 |
 
-2024-07-18 23:37:13 INF read config file config=config.json
-2024-07-18 23:37:13 INF rotom server is ready to accept.
-```
-
-**容器运行**
-
-或者你也可以使用容器运行，首先运行 `make build-docker` 打包：
-
-```
-REPOSITORY       TAG           IMAGE ID       CREATED         SIZE
-rotom            latest        0cd91943967a   5 seconds ago   20.9MB
-```
-
-然后启动容器：
-
-```bash
-docker run --rm -p 6379:6379 --name rotom rotom:latest
-```
+所有测试项的 p99 延迟都更低：P=1 时为 0.6~0.8ms，Go 版为 1.0~1.5ms。
