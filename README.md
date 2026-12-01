@@ -68,9 +68,9 @@ Not supported yet: the AOF, RESP3, `SCAN`, and options of the collection command
 `src/server.rs` drives it the way redis' `server.c` and `networking.c` do:
 
 1. `accept_handler` accepts connections and registers `read_query_from_client` for their readable events.
-2. `read_query_from_client` reads into the client's query buffer and executes every complete command in it. Replies are appended to the client's reply buffer, and the client is queued.
+2. `read_query_from_client` reads into the client's query buffer and executes every complete command in it. Replies are appended to the client's reply buffer, and the client is queued. Like Redis, clients borrow one shared query buffer and give it back once their input is processed, so an idle client holds no buffer.
 3. `before_sleep` writes the queued replies to the sockets directly. Only a reply that does not fit into the socket buffer registers a writable event, handled by `send_reply_to_client` and removed once the reply is sent.
-4. `server_cron`, a time event every 100 ms, deletes expired keys.
+4. `server_cron`, a time event every 100 ms, deletes expired keys, checks the save rules and shutdown signals, and returns freed memory to the OS.
 
 mio is edge triggered, so a socket must be drained. A read shorter than the buffer already means that, saving the extra `read` that would return `WouldBlock`. A client is read at most 16 times per event; one with more input is served again in the next iteration (with `dont_wait`, redis' `AE_DONT_WAIT`), so a deep pipeline cannot starve other clients.
 

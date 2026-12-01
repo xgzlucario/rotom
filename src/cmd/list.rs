@@ -2,8 +2,8 @@
 
 use super::*;
 
-pub(super) fn push(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
-    let Value::List(list) = get_or_create(db, &args[1], || Value::List(List::default())) else {
+fn push(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
+    let Value::List(list) = db.get_or_insert_with(&args[1], || Value::List(List::default())) else {
         return w.error(WRONG_TYPE);
     };
     for item in args.iter().skip(2) {
@@ -20,7 +20,7 @@ pub(super) fn rpush(db: &mut Db, args: Args, w: &mut Writer) {
     push(db, args, w, false)
 }
 
-pub(super) fn pop(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
+fn pop(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
     let key = &args[1];
     let empty = match db.get(key) {
         None => return w.null(),

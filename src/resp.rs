@@ -4,6 +4,7 @@
 //! the client's query buffer, and the writer appends to a reusable buffer.
 
 use std::fmt;
+use std::io::Write;
 use std::ops::{Index, Range};
 
 /// Limits mirror redis' defaults (proto-max-bulk-len, max multibulk length).
@@ -170,18 +171,6 @@ impl<'a> Args<'a> {
         self.ranges.is_empty()
     }
 
-    pub fn get(&self, i: usize) -> &'a [u8] {
-        &self.buf[self.ranges[i].clone()]
-    }
-
-    /// The arguments from `from` on.
-    pub fn skip(&self, from: usize) -> Args<'a> {
-        Args {
-            buf: self.buf,
-            ranges: &self.ranges[from.min(self.ranges.len())..],
-        }
-    }
-
     pub fn iter(&self) -> impl Iterator<Item = &'a [u8]> + '_ {
         self.ranges.iter().map(|r| &self.buf[r.clone()])
     }
@@ -201,12 +190,6 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub fn with_capacity(n: usize) -> Self {
-        Writer {
-            buf: Vec::with_capacity(n),
-        }
-    }
-
     pub fn bytes(&self) -> &[u8] {
         &self.buf
     }
@@ -227,11 +210,6 @@ impl Writer {
     /// Discards the first `n` bytes, e.g. output already sent.
     pub fn consume(&mut self, n: usize) {
         self.buf.drain(..n);
-    }
-
-    /// Discards everything written after the first `n` bytes.
-    pub fn truncate(&mut self, n: usize) {
-        self.buf.truncate(n);
     }
 
     /// Releases the buffer if it grew beyond `max`, so that a single huge
@@ -307,14 +285,13 @@ impl Writer {
 
     /// A float as a bulk string, formatted like redis.
     pub fn float(&mut self, f: f64) {
-        let mut tmp = Vec::with_capacity(24);
-        push_float(&mut tmp, f);
-        self.bulk(&tmp);
-    }
-
-    /// Raw, already encoded RESP.
-    pub fn raw(&mut self, b: &[u8]) {
-        self.buf.extend_from_slice(b);
+        // formatted on the stack: the longest form, like
+        // "-1.2345678901234567e-300", is 24 bytes
+        let mut tmp = [0u8; 32];
+        let mut cur = &mut tmp[..];
+        push_float(&mut cur, f);
+        let n = 32 - cur.len();
+        self.bulk(&tmp[..n]);
     }
 }
 
@@ -340,10 +317,9 @@ pub fn push_int(buf: &mut Vec<u8>, n: i64) {
 /// Appends `f` in its shortest round-trip form: plain notation for normal
 /// magnitudes (`1000000`, not `1e6`), exponent notation like `1e+20`
 /// otherwise, and `inf` / `-inf`, like redis 7.
-pub fn push_float(buf: &mut Vec<u8>, f: f64) {
-    use std::io::Write;
+fn push_float(buf: &mut impl Write, f: f64) {
     if f.is_infinite() {
-        buf.extend_from_slice(if f > 0.0 { b"inf" } else { b"-inf" });
+        let _ = buf.write_all(if f > 0.0 { b"inf" } else { b"-inf" });
         return;
     }
     let abs = f.abs();
@@ -445,10 +421,9 @@ mod tests {
             b"+OK\r\n-ERR a  b\r\n:-42\r\n$2\r\nhi\r\n$-1\r\n*2\r\n"
         );
         let mark = w.len();
+        assert!(!w.is_error_since(mark));
         w.error("ERR x");
         assert!(w.is_error_since(mark));
-        w.truncate(mark);
-        assert!(!w.is_error_since(mark));
     }
 
     #[test]
@@ -477,9 +452,26 @@ mod tests {
             (0.1 + 0.2, "0.30000000000000004"),
         ];
         for &(f, want) in cases {
-            let mut b = Vec::new();
-            push_float(&mut b, f);
-            assert_eq!(String::from_utf8(b).unwrap(), want, "{f}");
+            let mut w = Writer::default();
+            w.float(f);
+            assert_eq!(
+                w.bytes(),
+                format!("${}\r\n{want}\r\n", want.len()).as_bytes(),
+                "{f}"
+            );
+        }
+        // the longest forms fit the stack buffer, and round-trip
+        for f in [
+            -1.2345678901234567e-300,
+            -0.00012345678901234567,
+            f64::MIN,
+            -5e-324,
+        ] {
+            let mut w = Writer::default();
+            w.float(f);
+            let s = std::str::from_utf8(w.bytes()).unwrap();
+            let body = s.split("\r\n").nth(1).unwrap();
+            assert_eq!(body.parse::<f64>().unwrap(), f, "{s}");
         }
     }
 }

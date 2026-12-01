@@ -4,9 +4,9 @@ use super::*;
 
 pub(super) fn hset(db: &mut Db, args: Args, w: &mut Writer) {
     if !args.len().is_multiple_of(2) {
-        return w.error("ERR wrong number of arguments for 'hset' command");
+        return wrong_args(w, "hset");
     }
-    let Value::Hash(hash) = get_or_create(db, &args[1], || Value::Hash(Hash::default())) else {
+    let Value::Hash(hash) = db.get_or_insert_with(&args[1], || Value::Hash(Hash::default())) else {
         return w.error(WRONG_TYPE);
     };
     let mut added = 0;

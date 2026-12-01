@@ -72,10 +72,7 @@ pub fn execute(ctx: &mut Ctx, args: Args, w: &mut Writer) {
     };
     let n = args.len() as i32;
     if (cmd.arity >= 0 && n != cmd.arity) || n < -cmd.arity {
-        return w.error(&format!(
-            "ERR wrong number of arguments for '{}' command",
-            cmd.name
-        ));
+        return wrong_args(w, cmd.name);
     }
     let mark = w.len();
     match cmd.handler {
@@ -194,11 +191,6 @@ fn normalize_range(start: i64, stop: i64, len: usize) -> Option<std::ops::Range<
     let start = if start < 0 { start + len } else { start }.max(0);
     let stop = if stop < 0 { stop + len } else { stop }.min(len - 1);
     (start <= stop && start < len).then(|| start as usize..stop as usize + 1)
-}
-
-/// Returns the container at `key`, creating it with `new` if missing.
-fn get_or_create<'a>(db: &'a mut Db, key: &[u8], new: fn() -> Value) -> &'a mut Value {
-    db.get_or_insert_with(key, new)
 }
 
 /// Removes `key` if its container became empty, like redis.

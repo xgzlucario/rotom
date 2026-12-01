@@ -438,18 +438,25 @@ impl Server {
         }
     }
 
+    /// Executes the buffered commands of client `id` and queues its reply.
+    /// Returns false if the client got paused: it is resumed by
+    /// `write_to_client` once its output drains.
+    fn process_client(&mut self, el: &Loop, id: usize) -> bool {
+        let c = &mut self.clients[id];
+        c.process_input_buffer(&mut self.db, &mut self.state);
+        c.release_query(&mut self.shared_query);
+        c.paused = c.output_full();
+        let paused = c.paused;
+        self.queue_reply(el, id);
+        !paused
+    }
+
     /// Continues a client with input left: buffered commands first, then
     /// the socket.
     fn resume_client(&mut self, el: &mut Loop, id: usize) {
-        let c = &mut self.clients[id];
-        if c.qpos < c.qlen {
-            c.process_input_buffer(&mut self.db, &mut self.state);
-            c.release_query(&mut self.shared_query);
-            c.paused = c.output_full();
-            self.queue_reply(el, id);
-            if self.clients[id].paused {
-                return;
-            }
+        let c = &self.clients[id];
+        if c.qpos < c.qlen && !self.process_client(el, id) {
+            return;
         }
         self.read_from_client(el, id);
     }
@@ -480,18 +487,11 @@ impl Server {
                         );
                         return self.free_client(el, id);
                     }
-                    c.process_input_buffer(&mut self.db, &mut self.state);
-                    c.release_query(&mut self.shared_query);
-                    let full = c.output_full();
-                    let stop = n < space || c.close_after_reply;
-                    if full {
-                        // resumed by write_to_client once the output drains
-                        c.paused = true;
-                    }
-                    self.queue_reply(el, id);
                     // A short read drained the socket: new data will raise a
                     // new event, so the WouldBlock read can be skipped.
-                    if stop || full {
+                    let drained = n < space;
+                    if !self.process_client(el, id) || drained || self.clients[id].close_after_reply
+                    {
                         return;
                     }
                 }

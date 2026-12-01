@@ -143,7 +143,7 @@ pub(super) fn expire_time(unit: &[u8], n: i64, now: i64) -> Option<i64> {
 }
 
 /// EXPIRE key n [NX | XX | GT | LT], and its PEXPIRE / EXPIREAT / PEXPIREAT forms.
-pub(super) fn expire_generic(db: &mut Db, args: Args, w: &mut Writer, unit: &[u8], cmd: &str) {
+fn expire_generic(db: &mut Db, args: Args, w: &mut Writer, unit: &[u8], cmd: &str) {
     let Some(n) = parse_int(&args[2]) else {
         return w.error(NOT_INTEGER);
     };
@@ -208,7 +208,7 @@ pub(super) fn pexpireat(db: &mut Db, args: Args, w: &mut Writer) {
 }
 
 /// TTL / PTTL / EXPIRETIME / PEXPIRETIME: -2 if missing, -1 without a TTL.
-pub(super) fn ttl_generic(db: &mut Db, args: Args, w: &mut Writer, f: fn(i64, i64) -> i64) {
+fn ttl_generic(db: &mut Db, args: Args, w: &mut Writer, f: fn(i64, i64) -> i64) {
     match db.expire_at(&args[1]) {
         None => w.int(-2),
         Some(0) => w.int(-1),

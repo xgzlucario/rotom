@@ -6,6 +6,7 @@
 
 use crate::db::Key;
 use crate::pack::{MAX_ENTRIES, MAX_VALUE, Pack};
+use hashbrown::hash_map::EntryRef;
 use hashbrown::{DefaultHashBuilder, HashMap};
 use indexmap::IndexSet;
 use std::cmp::Ordering;
@@ -184,13 +185,13 @@ impl Hash {
             ));
         }
         let Hash::Map(m) = self else { unreachable!() };
-        match m.get_mut(field) {
-            Some(old) => {
-                *old = val.into();
+        match m.entry_ref(field) {
+            EntryRef::Occupied(mut o) => {
+                *o.get_mut() = val.into();
                 false
             }
-            None => {
-                m.insert(field.into(), val.into());
+            EntryRef::Vacant(v) => {
+                v.insert_with_key(field.into(), val.into());
                 true
             }
         }
@@ -437,9 +438,9 @@ impl ZTree {
     }
 
     pub fn remove(&mut self, member: &[u8]) -> bool {
-        match self.scores.remove(member) {
-            Some(score) => {
-                self.order.remove(&(Score(score), member.into()));
+        match self.scores.remove_entry(member) {
+            Some((key, score)) => {
+                self.order.remove(&(Score(score), key));
                 true
             }
             None => false,

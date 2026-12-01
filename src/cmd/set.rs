@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn sadd(db: &mut Db, args: Args, w: &mut Writer) {
-    let Value::Set(set) = get_or_create(db, &args[1], || Value::Set(Set::default())) else {
+    let Value::Set(set) = db.get_or_insert_with(&args[1], || Value::Set(Set::default())) else {
         return w.error(WRONG_TYPE);
     };
     let mut added = 0;

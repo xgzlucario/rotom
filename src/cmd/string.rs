@@ -56,7 +56,7 @@ pub(super) fn set(db: &mut Db, args: Args, w: &mut Writer) {
     }
 }
 
-pub(super) fn setex_generic(db: &mut Db, args: Args, w: &mut Writer, unit: &[u8], cmd: &str) {
+fn setex_generic(db: &mut Db, args: Args, w: &mut Writer, unit: &[u8], cmd: &str) {
     let Some(n) = parse_int(&args[2]) else {
         return w.error(NOT_INTEGER);
     };
@@ -79,7 +79,7 @@ pub(super) fn psetex(db: &mut Db, args: Args, w: &mut Writer) {
 
 /// Adds `delta` to the integer at `key` (0 if missing), keeping its TTL.
 fn incr_by(db: &mut Db, key: &[u8], delta: i64, w: &mut Writer) {
-    let Value::Str(v) = get_or_create(db, key, || Value::Str(b"0".to_vec())) else {
+    let Value::Str(v) = db.get_or_insert_with(key, || Value::Str(b"0".to_vec())) else {
         return w.error(WRONG_TYPE);
     };
     let Some(n) = parse_int(v) else {
@@ -139,7 +139,7 @@ pub(super) fn mset(db: &mut Db, args: Args, w: &mut Writer) {
 }
 
 pub(super) fn append(db: &mut Db, args: Args, w: &mut Writer) {
-    let Value::Str(v) = get_or_create(db, &args[1], || Value::Str(Vec::new())) else {
+    let Value::Str(v) = db.get_or_insert_with(&args[1], || Value::Str(Vec::new())) else {
         return w.error(WRONG_TYPE);
     };
     v.extend_from_slice(&args[2]);

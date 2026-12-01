@@ -68,9 +68,9 @@ docker build -t rotom . && docker run --rm -p 6379:6379 -v rotom-data:/data roto
 `src/server.rs` 按照 Redis 的 `server.c` 和 `networking.c` 的方式使用它：
 
 1. `accept_handler` 接受新连接，并为其可读事件注册 `read_query_from_client`。
-2. `read_query_from_client` 把数据读进客户端的查询缓冲区，执行其中所有完整的命令，回复追加到客户端的回复缓冲区，并把客户端加入待写队列。
+2. `read_query_from_client` 把数据读进客户端的查询缓冲区，执行其中所有完整的命令，回复追加到客户端的回复缓冲区，并把客户端加入待写队列。和 Redis 一样，客户端读取时借用一块共享的查询缓冲区，输入处理完就归还，所以空闲连接不占缓冲区。
 3. `before_sleep` 直接把排队的回复写入 socket。只有 socket 缓冲区写不下时，才注册可写事件，由 `send_reply_to_client` 继续发送，发完后取消注册。
-4. `server_cron` 是一个每 100ms 执行一次的时间事件，负责删除过期的 key。
+4. `server_cron` 是一个每 100ms 执行一次的时间事件，负责删除过期的 key、检查 save 规则和关闭信号，并把释放的内存归还给操作系统。
 
 mio 是边缘触发的，所以每次都要把 socket 读空。如果一次读到的数据比缓冲区小，就说明已经读空，可以省掉一次只会返回 `WouldBlock` 的 `read` 调用。每个客户端每次事件最多读 16 次，还有数据的话留到下一轮继续处理（通过 `dont_wait`，对应 Redis 的 `AE_DONT_WAIT`），防止一个 pipeline 很深的客户端拖住其他客户端。
 
