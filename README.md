@@ -103,6 +103,7 @@ src/
 tests/        end-to-end tests over TCP
 bench.sh      redis-benchmark against redis-server
 memory.sh     memory usage against redis-server
+chart.py      draws the benchmark charts from their results
 ```
 
 Like Redis, a collection with at most 128 elements of at most 64 bytes each is a *pack* (Redis' listpack): its elements, length-prefixed, in one exactly sized allocation, scanned linearly. Past that, it converts for good to:
@@ -121,6 +122,10 @@ rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence
 
 ### Throughput (requests/s, higher is better)
 
+![throughput: rotom vs Redis](asserts/bench-throughput.svg)
+
+<details><summary>Table</summary>
+
 | Command | P=1 Redis | P=1 rotom | P=10 Redis | P=10 rotom | P=50 Redis | P=50 rotom |
 |---|---:|---:|---:|---:|---:|---:|
 | SET | 65k | 80k (1.24x) | 615k | 857k (1.39x) | 1.28M | 3.08M (2.40x) |
@@ -132,7 +137,13 @@ rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence
 | SADD | 79k | 92k (1.16x) | 576k | 638k (1.11x) | 1.56M | 2.79M (1.79x) |
 | ZADD | 65k | 89k (1.37x) | 453k | 525k (1.16x) | 763k | 1.36M (1.79x) |
 
+</details>
+
 ### p99 latency (ms, lower is better)
+
+![p99 latency: rotom vs Redis](asserts/bench-latency.svg)
+
+<details><summary>Table</summary>
 
 | Command | P=1 Redis | P=1 rotom | P=10 Redis | P=10 rotom | P=50 Redis | P=50 rotom |
 |---|---:|---:|---:|---:|---:|---:|
@@ -145,9 +156,15 @@ rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence
 | SADD | 1.22 | 0.67 (0.55x) | 1.59 | 1.02 (0.64x) | 2.61 | 1.17 (0.45x) |
 | ZADD | 1.42 | 0.68 (0.48x) | 2.02 | 1.38 (0.68x) | 5.01 | 2.78 (0.56x) |
 
+</details>
+
 ### Memory (RSS growth after loading, lower is better)
 
 `memory.sh` loads the same data into a fresh server and measures how much its RSS grew: 1M strings, or 1M fields/members spread over 100k keys ("small", 10 each) or 10 keys ("large", 100k each). Bytes per element:
+
+![memory per element: rotom vs Redis](asserts/memory.svg)
+
+<details><summary>Table</summary>
 
 | Test | Redis | rotom | rotom / Redis |
 |---|---:|---:|---:|
@@ -162,6 +179,8 @@ rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence
 | zset, small / large | 21 / 25 | 27 / 122 | 1.29x / 4.80x |
 | idle connection | 6.0 KB | 0.5 KB | 0.08x |
 
+</details>
+
 Keep in mind:
 
 - rotom does much less per command than Redis: no latency tracking, command stats, keyspace notifications, ACLs or replication hooks.
@@ -175,4 +194,5 @@ Run it yourself:
 ./bench.sh                                   # needs redis-benchmark and redis-server
 REDIS_SERVER=/path/to/redis-server ROUNDS=5 ./bench.sh
 ./memory.sh                                  # linux, also needs python3
+python3 chart.py                             # redraw the charts from output/*.csv
 ```

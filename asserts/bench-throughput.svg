@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="366" viewBox="0 0 960 366" role="img" aria-label="rotom vs Redis, requests per second, higher is better">
+<style>
+  .bg { fill: #ffffff; stroke: #d0d7de; }
+  .t1 { fill: #1f2328; } .t2 { fill: #59636e; }
+  .grid { stroke: #d8dee4; } .axis { stroke: #8c959f; }
+  .redis { fill: #f47230; } .rotom { fill: #257de0; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; stroke: #3d444d; }
+    .t1 { fill: #f0f6fc; } .t2 { fill: #9198a1; }
+    .grid { stroke: #262c36; } .axis { stroke: #656c76; }
+    .redis { fill: #e76624; } .rotom { fill: #338ced; }
+  }
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; }
+</style>
+<rect class="bg" x="0.5" y="0.5" width="959" height="365" rx="6"/>
+<rect class="redis" x="20" y="21" width="10" height="10" rx="2"/>
+<text class="t1" x="35" y="30">Redis 8.12.0</text>
+<rect class="rotom" x="128" y="21" width="10" height="10" rx="2"/>
+<text class="t1" x="143" y="30">rotom</text>
+<text class="t2" x="940" y="30" text-anchor="end">requests per second, higher is better</text>
+<text class="t1" x="72" y="60" font-weight="600">pipeline 1</text>
+<line class="axis" x1="72.0" y1="68" x2="72.0" y2="328"/>
+<text class="t2" x="72.0" y="343" text-anchor="middle" font-size="11">0</text>
+<line class="grid" x1="128.7" y1="68" x2="128.7" y2="328"/>
+<text class="t2" x="128.7" y="343" text-anchor="middle" font-size="11">30k</text>
+<line class="grid" x1="185.3" y1="68" x2="185.3" y2="328"/>
+<text class="t2" x="185.3" y="343" text-anchor="middle" font-size="11">60k</text>
+<line class="grid" x1="242.0" y1="68" x2="242.0" y2="328"/>
+<text class="t2" x="242.0" y="343" text-anchor="middle" font-size="11">90k</text>
+<line class="grid" x1="298.7" y1="68" x2="298.7" y2="328"/>
+<text class="t2" x="298.7" y="343" text-anchor="middle" font-size="11">120k</text>
+<path class="redis" d="M72.0,73.0 h118.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-118.8 z"><title>SET Redis: 65k</title></path>
+<path class="rotom" d="M72.0,85.0 h147.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-147.1 z"><title>SET rotom: 80k (1.24x)</title></path>
+<text class="t1" x="229.1" y="88.0" font-size="11">1.24x</text>
+<path class="redis" d="M72.0,105.0 h141.4 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-141.4 z"><title>GET Redis: 77k</title></path>
+<path class="rotom" d="M72.0,117.0 h169.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-169.8 z"><title>GET rotom: 92k (1.19x)</title></path>
+<text class="t1" x="251.8" y="120.0" font-size="11">1.19x</text>
+<path class="redis" d="M72.0,137.0 h143.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-143.3 z"><title>INCR Redis: 78k</title></path>
+<path class="rotom" d="M72.0,149.0 h184.9 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-184.9 z"><title>INCR rotom: 100k (1.28x)</title></path>
+<text class="t1" x="266.9" y="152.0" font-size="11">1.28x</text>
+<path class="redis" d="M72.0,169.0 h145.2 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-145.2 z"><title>LPUSH Redis: 79k</title></path>
+<path class="rotom" d="M72.0,181.0 h194.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-194.3 z"><title>LPUSH rotom: 105k (1.32x)</title></path>
+<text class="t1" x="276.3" y="184.0" font-size="11">1.32x</text>
+<path class="redis" d="M72.0,201.0 h149.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-149.0 z"><title>RPUSH Redis: 81k</title></path>
+<path class="rotom" d="M72.0,213.0 h184.9 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-184.9 z"><title>RPUSH rotom: 100k (1.23x)</title></path>
+<text class="t1" x="266.9" y="216.0" font-size="11">1.23x</text>
+<path class="redis" d="M72.0,233.0 h139.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-139.6 z"><title>HSET Redis: 76k</title></path>
+<path class="rotom" d="M72.0,245.0 h177.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-177.3 z"><title>HSET rotom: 96k (1.26x)</title></path>
+<text class="t1" x="259.3" y="248.0" font-size="11">1.26x</text>
+<path class="redis" d="M72.0,265.0 h145.2 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-145.2 z"><title>SADD Redis: 79k</title></path>
+<path class="rotom" d="M72.0,277.0 h169.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-169.8 z"><title>SADD rotom: 92k (1.16x)</title></path>
+<text class="t1" x="251.8" y="280.0" font-size="11">1.16x</text>
+<path class="redis" d="M72.0,297.0 h118.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-118.8 z"><title>ZADD Redis: 65k</title></path>
+<path class="rotom" d="M72.0,309.0 h164.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-164.1 z"><title>ZADD rotom: 89k (1.37x)</title></path>
+<text class="t1" x="246.1" y="312.0" font-size="11">1.37x</text>
+<text class="t1" x="370.667" y="60" font-weight="600">pipeline 10</text>
+<line class="axis" x1="370.7" y1="68" x2="370.7" y2="328"/>
+<text class="t2" x="370.7" y="343" text-anchor="middle" font-size="11">0</text>
+<line class="grid" x1="416.0" y1="68" x2="416.0" y2="328"/>
+<text class="t2" x="416.0" y="343" text-anchor="middle" font-size="11">200k</text>
+<line class="grid" x1="461.3" y1="68" x2="461.3" y2="328"/>
+<text class="t2" x="461.3" y="343" text-anchor="middle" font-size="11">400k</text>
+<line class="grid" x1="506.7" y1="68" x2="506.7" y2="328"/>
+<text class="t2" x="506.7" y="343" text-anchor="middle" font-size="11">600k</text>
+<line class="grid" x1="552.0" y1="68" x2="552.0" y2="328"/>
+<text class="t2" x="552.0" y="343" text-anchor="middle" font-size="11">800k</text>
+<line class="grid" x1="597.3" y1="68" x2="597.3" y2="328"/>
+<text class="t2" x="597.3" y="343" text-anchor="middle" font-size="11">1M</text>
+<path class="redis" d="M370.7,73.0 h135.4 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-135.4 z"><title>SET Redis: 615k</title></path>
+<path class="rotom" d="M370.7,85.0 h190.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-190.3 z"><title>SET rotom: 857k (1.39x)</title></path>
+<text class="t1" x="570.9" y="88.0" font-size="11">1.39x</text>
+<path class="redis" d="M370.7,105.0 h126.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-126.6 z"><title>GET Redis: 576k</title></path>
+<path class="rotom" d="M370.7,117.0 h152.4 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-152.4 z"><title>GET rotom: 690k (1.20x)</title></path>
+<text class="t1" x="533.1" y="120.0" font-size="11">1.20x</text>
+<path class="redis" d="M370.7,137.0 h126.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-126.6 z"><title>INCR Redis: 576k</title></path>
+<path class="rotom" d="M370.7,149.0 h140.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-140.6 z"><title>INCR rotom: 638k (1.11x)</title></path>
+<text class="t1" x="521.3" y="152.0" font-size="11">1.11x</text>
+<path class="redis" d="M370.7,169.0 h133.4 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-133.4 z"><title>LPUSH Redis: 606k</title></path>
+<path class="rotom" d="M370.7,181.0 h166.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-166.0 z"><title>LPUSH rotom: 750k (1.24x)</title></path>
+<text class="t1" x="546.7" y="184.0" font-size="11">1.24x</text>
+<path class="redis" d="M370.7,201.0 h128.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-128.6 z"><title>RPUSH Redis: 585k</title></path>
+<path class="rotom" d="M370.7,213.0 h166.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-166.7 z"><title>RPUSH rotom: 753k (1.29x)</title></path>
+<text class="t1" x="547.3" y="216.0" font-size="11">1.29x</text>
+<path class="redis" d="M370.7,233.0 h124.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-124.3 z"><title>HSET Redis: 566k</title></path>
+<path class="rotom" d="M370.7,245.0 h144.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-144.0 z"><title>HSET rotom: 653k (1.15x)</title></path>
+<text class="t1" x="524.7" y="248.0" font-size="11">1.15x</text>
+<path class="redis" d="M370.7,265.0 h126.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-126.6 z"><title>SADD Redis: 576k</title></path>
+<path class="rotom" d="M370.7,277.0 h140.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-140.6 z"><title>SADD rotom: 638k (1.11x)</title></path>
+<text class="t1" x="521.3" y="280.0" font-size="11">1.11x</text>
+<path class="redis" d="M370.7,297.0 h98.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-98.7 z"><title>ZADD Redis: 453k</title></path>
+<path class="rotom" d="M370.7,309.0 h115.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-115.0 z"><title>ZADD rotom: 525k (1.16x)</title></path>
+<text class="t1" x="495.7" y="312.0" font-size="11">1.16x</text>
+<text class="t1" x="669.333" y="60" font-weight="600">pipeline 50</text>
+<line class="axis" x1="669.3" y1="68" x2="669.3" y2="328"/>
+<text class="t2" x="669.3" y="343" text-anchor="middle" font-size="11">0</text>
+<line class="grid" x1="726.0" y1="68" x2="726.0" y2="328"/>
+<text class="t2" x="726.0" y="343" text-anchor="middle" font-size="11">1M</text>
+<line class="grid" x1="782.7" y1="68" x2="782.7" y2="328"/>
+<text class="t2" x="782.7" y="343" text-anchor="middle" font-size="11">2M</text>
+<line class="grid" x1="839.3" y1="68" x2="839.3" y2="328"/>
+<text class="t2" x="839.3" y="343" text-anchor="middle" font-size="11">3M</text>
+<line class="grid" x1="896.0" y1="68" x2="896.0" y2="328"/>
+<text class="t2" x="896.0" y="343" text-anchor="middle" font-size="11">4M</text>
+<path class="redis" d="M669.3,73.0 h68.5 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-68.5 z"><title>SET Redis: 1.28M</title></path>
+<path class="rotom" d="M669.3,85.0 h170.5 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-170.5 z"><title>SET rotom: 3.08M (2.40x)</title></path>
+<text class="t1" x="849.9" y="88.0" font-size="11">2.40x</text>
+<path class="redis" d="M669.3,105.0 h85.5 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-85.5 z"><title>GET Redis: 1.58M</title></path>
+<path class="rotom" d="M669.3,117.0 h141.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-141.6 z"><title>GET rotom: 2.57M (1.63x)</title></path>
+<text class="t1" x="821.0" y="120.0" font-size="11">1.63x</text>
+<path class="redis" d="M669.3,137.0 h86.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-86.7 z"><title>INCR Redis: 1.6M</title></path>
+<path class="rotom" d="M669.3,149.0 h128.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-128.6 z"><title>INCR rotom: 2.34M (1.46x)</title></path>
+<text class="t1" x="807.9" y="152.0" font-size="11">1.46x</text>
+<path class="redis" d="M669.3,169.0 h83.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-83.3 z"><title>LPUSH Redis: 1.54M</title></path>
+<path class="rotom" d="M669.3,181.0 h176.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-176.8 z"><title>LPUSH rotom: 3.19M (2.08x)</title></path>
+<text class="t1" x="856.1" y="184.0" font-size="11">2.08x</text>
+<path class="redis" d="M669.3,201.0 h87.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-87.8 z"><title>RPUSH Redis: 1.62M</title></path>
+<path class="rotom" d="M669.3,213.0 h179.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-179.6 z"><title>RPUSH rotom: 3.24M (2.00x)</title></path>
+<text class="t1" x="858.9" y="216.0" font-size="11">2.00x</text>
+<path class="redis" d="M669.3,233.0 h75.9 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-75.9 z"><title>HSET Redis: 1.41M</title></path>
+<path class="rotom" d="M669.3,245.0 h162.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-162.0 z"><title>HSET rotom: 2.93M (2.08x)</title></path>
+<text class="t1" x="841.4" y="248.0" font-size="11">2.08x</text>
+<path class="redis" d="M669.3,265.0 h84.4 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-84.4 z"><title>SADD Redis: 1.56M</title></path>
+<path class="rotom" d="M669.3,277.0 h154.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-154.1 z"><title>SADD rotom: 2.79M (1.79x)</title></path>
+<text class="t1" x="833.4" y="280.0" font-size="11">1.79x</text>
+<path class="redis" d="M669.3,297.0 h39.2 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-39.2 z"><title>ZADD Redis: 763k</title></path>
+<path class="rotom" d="M669.3,309.0 h73.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-73.1 z"><title>ZADD rotom: 1.36M (1.79x)</title></path>
+<text class="t1" x="752.4" y="312.0" font-size="11">1.79x</text>
+<text class="t2" x="62" y="88" text-anchor="end">SET</text>
+<text class="t2" x="62" y="120" text-anchor="end">GET</text>
+<text class="t2" x="62" y="152" text-anchor="end">INCR</text>
+<text class="t2" x="62" y="184" text-anchor="end">LPUSH</text>
+<text class="t2" x="62" y="216" text-anchor="end">RPUSH</text>
+<text class="t2" x="62" y="248" text-anchor="end">HSET</text>
+<text class="t2" x="62" y="280" text-anchor="end">SADD</text>
+<text class="t2" x="62" y="312" text-anchor="end">ZADD</text>
+</svg>

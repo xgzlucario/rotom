@@ -103,6 +103,7 @@ src/
 tests/        基于 TCP 的端到端测试
 bench.sh      用 redis-benchmark 与 redis-server 对比压测
 memory.sh     与 redis-server 对比内存占用
+chart.py      根据压测结果绘制图表
 ```
 
 和 Redis 一样，元素不超过 128 个、每个不超过 64 字节的集合用 *pack*（Redis 的 listpack）存储：所有元素带长度前缀，依次存在一块按实际大小分配的内存里，线性扫描。超过之后永久转换为：
@@ -121,6 +122,10 @@ memory.sh     与 redis-server 对比内存占用
 
 ### 吞吐量（requests/s，越高越好）
 
+![throughput: rotom vs Redis](asserts/bench-throughput.svg)
+
+<details><summary>表格</summary>
+
 | 命令 | P=1 Redis | P=1 rotom | P=10 Redis | P=10 rotom | P=50 Redis | P=50 rotom |
 |---|---:|---:|---:|---:|---:|---:|
 | SET | 65k | 80k (1.24x) | 615k | 857k (1.39x) | 1.28M | 3.08M (2.40x) |
@@ -132,7 +137,13 @@ memory.sh     与 redis-server 对比内存占用
 | SADD | 79k | 92k (1.16x) | 576k | 638k (1.11x) | 1.56M | 2.79M (1.79x) |
 | ZADD | 65k | 89k (1.37x) | 453k | 525k (1.16x) | 763k | 1.36M (1.79x) |
 
+</details>
+
 ### p99 延迟（ms，越低越好）
+
+![p99 latency: rotom vs Redis](asserts/bench-latency.svg)
+
+<details><summary>表格</summary>
 
 | 命令 | P=1 Redis | P=1 rotom | P=10 Redis | P=10 rotom | P=50 Redis | P=50 rotom |
 |---|---:|---:|---:|---:|---:|---:|
@@ -145,9 +156,15 @@ memory.sh     与 redis-server 对比内存占用
 | SADD | 1.22 | 0.67 (0.55x) | 1.59 | 1.02 (0.64x) | 2.61 | 1.17 (0.45x) |
 | ZADD | 1.42 | 0.68 (0.48x) | 2.02 | 1.38 (0.68x) | 5.01 | 2.78 (0.56x) |
 
+</details>
+
 ### 内存（加载数据后的 RSS 增量，越低越好）
 
 `memory.sh` 向刚启动的服务端加载相同的数据，测量 RSS 的增量：100 万个字符串，或者 100 万个字段/成员，分布在 10 万个 key（"小"，每个 10 个）或 10 个 key（"大"，每个 10 万个）上。单位是每个元素的字节数：
+
+![memory per element: rotom vs Redis](asserts/memory.svg)
+
+<details><summary>表格</summary>
 
 | 测试 | Redis | rotom | rotom / Redis |
 |---|---:|---:|---:|
@@ -162,6 +179,8 @@ memory.sh     与 redis-server 对比内存占用
 | zset，小 / 大 | 21 / 25 | 27 / 122 | 1.29x / 4.80x |
 | 空闲连接 | 6.0 KB | 0.5 KB | 0.08x |
 
+</details>
+
 需要注意：
 
 - rotom 处理每条命令时做的事情比 Redis 少得多：没有延迟统计、命令统计、keyspace 通知、ACL，也没有为主从复制做的处理。
@@ -175,4 +194,5 @@ memory.sh     与 redis-server 对比内存占用
 ./bench.sh                                   # 需要 redis-benchmark 和 redis-server
 REDIS_SERVER=/path/to/redis-server ROUNDS=5 ./bench.sh
 ./memory.sh                                  # 仅 linux，还需要 python3
+python3 chart.py                             # 根据 output/*.csv 重新绘制图表
 ```

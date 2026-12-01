@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="526" viewBox="0 0 720 526" role="img" aria-label="rotom vs Redis memory, bytes per element, lower is better">
+<style>
+  .bg { fill: #ffffff; stroke: #d0d7de; }
+  .t1 { fill: #1f2328; } .t2 { fill: #59636e; }
+  .grid { stroke: #d8dee4; } .axis { stroke: #8c959f; }
+  .redis { fill: #f47230; } .rotom { fill: #257de0; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; stroke: #3d444d; }
+    .t1 { fill: #f0f6fc; } .t2 { fill: #9198a1; }
+    .grid { stroke: #262c36; } .axis { stroke: #656c76; }
+    .redis { fill: #e76624; } .rotom { fill: #338ced; }
+  }
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; }
+</style>
+<rect class="bg" x="0.5" y="0.5" width="719" height="525" rx="6"/>
+<rect class="redis" x="20" y="21" width="10" height="10" rx="2"/>
+<text class="t1" x="35" y="30">Redis 8.12.0</text>
+<rect class="rotom" x="128" y="21" width="10" height="10" rx="2"/>
+<text class="t1" x="143" y="30">rotom</text>
+<text class="t2" x="700" y="30" text-anchor="end">bytes per element, lower is better</text>
+<text class="t1" x="130" y="60" font-weight="600">RSS growth after loading</text>
+<line class="axis" x1="130.0" y1="68" x2="130.0" y2="488"/>
+<text class="t2" x="130.0" y="503" text-anchor="middle" font-size="11">0</text>
+<line class="grid" x1="235.2" y1="68" x2="235.2" y2="488"/>
+<text class="t2" x="235.2" y="503" text-anchor="middle" font-size="11">50</text>
+<line class="grid" x1="340.4" y1="68" x2="340.4" y2="488"/>
+<text class="t2" x="340.4" y="503" text-anchor="middle" font-size="11">100</text>
+<line class="grid" x1="445.6" y1="68" x2="445.6" y2="488"/>
+<text class="t2" x="445.6" y="503" text-anchor="middle" font-size="11">150</text>
+<line class="grid" x1="550.8" y1="68" x2="550.8" y2="488"/>
+<text class="t2" x="550.8" y="503" text-anchor="middle" font-size="11">200</text>
+<line class="grid" x1="656.0" y1="68" x2="656.0" y2="488"/>
+<text class="t2" x="656.0" y="503" text-anchor="middle" font-size="11">250</text>
+<path class="redis" d="M130.0,73.0 h158.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-158.0 z"><title>string, 16 B Redis: 77 B</title></path>
+<path class="rotom" d="M130.0,85.0 h284.2 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-284.2 z"><title>string, 16 B rotom: 137 B (1.78x)</title></path>
+<text class="t1" x="424.2" y="88.0" font-size="11">1.78x</text>
+<path class="redis" d="M130.0,105.0 h362.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-362.1 z"><title>string, 100 B Redis: 174 B</title></path>
+<path class="rotom" d="M130.0,117.0 h484.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-484.1 z"><title>string, 100 B rotom: 232 B (1.34x)</title></path>
+<text class="t1" x="624.1" y="120.0" font-size="11">1.34x</text>
+<path class="redis" d="M130.0,137.0 h124.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-124.3 z"><title>string, integer Redis: 61 B</title></path>
+<path class="rotom" d="M130.0,149.0 h265.3 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-265.3 z"><title>string, integer rotom: 128 B (2.10x)</title></path>
+<text class="t1" x="405.3" y="152.0" font-size="11">2.10x</text>
+<path class="redis" d="M130.0,169.0 h229.5 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-229.5 z"><title>string with TTL Redis: 111 B</title></path>
+<path class="rotom" d="M130.0,181.0 h463.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-463.1 z"><title>string with TTL rotom: 222 B (2.01x)</title></path>
+<text class="t1" x="603.1" y="184.0" font-size="11">2.01x</text>
+<path class="redis" d="M130.0,201.0 h54.9 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-54.9 z"><title>hash, small Redis: 28 B</title></path>
+<path class="rotom" d="M130.0,213.0 h52.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-52.8 z"><title>hash, small rotom: 27 B (0.99x)</title></path>
+<text class="t1" x="194.9" y="216.0" font-size="11">0.99x</text>
+<path class="redis" d="M130.0,233.0 h107.5 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-107.5 z"><title>hash, large Redis: 53 B</title></path>
+<path class="rotom" d="M130.0,245.0 h139.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-139.1 z"><title>hash, large rotom: 68 B (1.27x)</title></path>
+<text class="t1" x="279.1" y="248.0" font-size="11">1.27x</text>
+<path class="redis" d="M130.0,265.0 h29.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-29.7 z"><title>list, small Redis: 16 B</title></path>
+<path class="rotom" d="M130.0,277.0 h29.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-29.7 z"><title>list, small rotom: 16 B (1.01x)</title></path>
+<text class="t1" x="169.7" y="280.0" font-size="11">1.01x</text>
+<path class="redis" d="M130.0,297.0 h17.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-17.0 z"><title>list, large Redis: 10 B</title></path>
+<path class="rotom" d="M130.0,309.0 h57.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-57.0 z"><title>list, large rotom: 29 B (2.77x)</title></path>
+<text class="t1" x="197.0" y="312.0" font-size="11">2.77x</text>
+<path class="redis" d="M130.0,329.0 h31.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-31.8 z"><title>set, small Redis: 17 B</title></path>
+<path class="rotom" d="M130.0,341.0 h29.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-29.7 z"><title>set, small rotom: 16 B (0.97x)</title></path>
+<text class="t1" x="171.8" y="344.0" font-size="11">0.97x</text>
+<path class="redis" d="M130.0,361.0 h19.1 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-19.1 z"><title>set of integers Redis: 11 B</title></path>
+<path class="rotom" d="M130.0,373.0 h29.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-29.7 z"><title>set of integers rotom: 16 B (1.48x)</title></path>
+<text class="t1" x="169.7" y="376.0" font-size="11">1.48x</text>
+<path class="redis" d="M130.0,393.0 h76.0 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-76.0 z"><title>set, large Redis: 38 B</title></path>
+<path class="rotom" d="M130.0,405.0 h115.9 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-115.9 z"><title>set, large rotom: 57 B (1.51x)</title></path>
+<text class="t1" x="255.9" y="408.0" font-size="11">1.51x</text>
+<path class="redis" d="M130.0,425.0 h40.2 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-40.2 z"><title>zset, small Redis: 21 B</title></path>
+<path class="rotom" d="M130.0,437.0 h52.8 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-52.8 z"><title>zset, small rotom: 27 B (1.29x)</title></path>
+<text class="t1" x="192.8" y="440.0" font-size="11">1.29x</text>
+<path class="redis" d="M130.0,457.0 h48.6 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-48.6 z"><title>zset, large Redis: 25 B</title></path>
+<path class="rotom" d="M130.0,469.0 h252.7 a4,4 0 0 1 4,4 v2.0 a4,4 0 0 1 -4,4 h-252.7 z"><title>zset, large rotom: 122 B (4.80x)</title></path>
+<text class="t1" x="392.7" y="472.0" font-size="11">4.80x</text>
+<text class="t2" x="120" y="88" text-anchor="end">string, 16 B</text>
+<text class="t2" x="120" y="120" text-anchor="end">string, 100 B</text>
+<text class="t2" x="120" y="152" text-anchor="end">string, integer</text>
+<text class="t2" x="120" y="184" text-anchor="end">string with TTL</text>
+<text class="t2" x="120" y="216" text-anchor="end">hash, small</text>
+<text class="t2" x="120" y="248" text-anchor="end">hash, large</text>
+<text class="t2" x="120" y="280" text-anchor="end">list, small</text>
+<text class="t2" x="120" y="312" text-anchor="end">list, large</text>
+<text class="t2" x="120" y="344" text-anchor="end">set, small</text>
+<text class="t2" x="120" y="376" text-anchor="end">set of integers</text>
+<text class="t2" x="120" y="408" text-anchor="end">set, large</text>
+<text class="t2" x="120" y="440" text-anchor="end">zset, small</text>
+<text class="t2" x="120" y="472" text-anchor="end">zset, large</text>
+</svg>

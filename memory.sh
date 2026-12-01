@@ -9,7 +9,7 @@
 # it with `redis-cli --pipe`, and records the RSS again. The reported numbers
 # are the RSS growth and the growth per element (a key for strings, a field
 # or member for collections). Linux only (reads /proc). Results are written
-# to output/memory.csv.
+# to output/memory.csv, and drawn in asserts/memory.svg by chart.py.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -159,3 +159,4 @@ for t in $TESTS; do
     }'
 done
 echo "empty server RSS: redis $((rb / 1024))KB, rotom $((ob / 1024))KB; results in $csv"
+REDIS_VERSION=$redis_version python3 chart.py

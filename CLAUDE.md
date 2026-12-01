@@ -10,6 +10,7 @@ cargo test --release            # what CI runs; release because some tests are t
 cargo +1.88 check --all-targets # MSRV (rust-version in Cargo.toml), also checked by CI
 cargo run --release -- --port 6379 --save ""   # --save "" or it writes dump.rdb to the cwd
 ./bench.sh                      # vs redis-server; needs redis-benchmark, see the header
+python3 chart.py                # redraws asserts/*.svg (README charts) from output/*.csv
 ```
 
 CI runs on ubuntu-latest and macos-latest. Code must build and pass on both.

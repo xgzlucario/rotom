@@ -8,7 +8,8 @@
 # 16381, pinned to separate cores from the client (linux). Each round runs
 # every test on both servers in turn; the reported rps and p99 are the
 # medians over the rounds. Each test sends REQUESTS * min(pipeline, 50)
-# requests. Results are written to output/bench.csv.
+# requests. Results are written to output/bench.csv, and drawn as the
+# README's charts in asserts/ by chart.py (if python3 is installed).
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -90,3 +91,4 @@ sort -t, -k1,1 -k2,2n -k3,3 "$tmp/raw.csv" | awk -F, '
 
 column -t -s, "$out"
 echo "saved to $out (raw runs in output/bench-raw.csv)"
+if command -v python3 >/dev/null; then REDIS_VERSION=$redis_version python3 chart.py; fi
