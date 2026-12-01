@@ -443,7 +443,8 @@ fn sigterm_saves_and_exits() {
 #[test]
 fn accept_recovers_from_fd_exhaustion() {
     let port = free_port();
-    let mut child = spawn_rotom("ulimit -n 24 &&", &format!("--port {port} --save ''"));
+    // killed when dropped, at the end of the test
+    let _server = spawn_rotom("ulimit -n 24 &&", &format!("--port {port} --save ''"));
     let addr = wait_ready(port);
 
     // More connections than descriptors: the extra ones wait in the backlog.
