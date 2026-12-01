@@ -6,18 +6,13 @@ pub(super) fn hset(db: &mut Db, args: Args, w: &mut Writer) {
     if !args.len().is_multiple_of(2) {
         return w.error("ERR wrong number of arguments for 'hset' command");
     }
-    let Value::Hash(hash) = get_or_create(db, &args[1], || Value::Hash(Box::default())) else {
+    let Value::Hash(hash) = get_or_create(db, &args[1], || Value::Hash(Hash::default())) else {
         return w.error(WRONG_TYPE);
     };
     let mut added = 0;
     for i in (2..args.len()).step_by(2) {
-        let val: Box<[u8]> = args[i + 1].into();
-        match hash.get_mut(&args[i]) {
-            Some(old) => *old = val,
-            None => {
-                hash.insert(args[i].into(), val);
-                added += 1;
-            }
+        if hash.insert(&args[i], &args[i + 1]) {
+            added += 1;
         }
     }
     w.int(added);
@@ -39,11 +34,7 @@ pub(super) fn hdel(db: &mut Db, args: Args, w: &mut Writer) {
     let (n, empty) = match db.get(key) {
         None => (0, false),
         Some(Value::Hash(hash)) => {
-            let n = args
-                .iter()
-                .skip(2)
-                .filter(|f| hash.remove(*f).is_some())
-                .count();
+            let n = args.iter().skip(2).filter(|f| hash.remove(f)).count();
             (n, hash.is_empty())
         }
         Some(_) => return w.error(WRONG_TYPE),

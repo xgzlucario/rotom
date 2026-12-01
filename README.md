@@ -96,12 +96,16 @@ src/
   server.rs   accept, read/execute/reply, flow control, cron (redis' networking.c)
   resp.rs     RESP parser and reply writer
   cmd/        command table and handlers, one file per type
-  db.rs       keyspace, expiration and value types
+  db.rs       keyspace and expiration
+  value.rs    value types: compact while small, regular structures past that
+  pack.rs     the compact encoding of small collections (redis' listpack)
   rdb.rs      snapshots
 tests/        end-to-end tests over TCP
 bench.sh      redis-benchmark against redis-server
 memory.sh     memory usage against redis-server
 ```
+
+Like Redis, a collection with at most 128 elements of at most 64 bytes each is a *pack* (Redis' listpack): its elements, length-prefixed, in one exactly sized allocation, scanned linearly. Past that, it converts for good to:
 
 | Type | Representation |
 |---|---|
@@ -151,17 +155,18 @@ rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence
 | string, 100 B value | 174 | 232 | 1.34x |
 | string, integer value | 61 | 128 | 2.10x |
 | string with a TTL | 111 | 222 | 2.01x |
-| hash, small / large | 28 / 53 | 92 / 68 | 3.35x / 1.28x |
-| list, small / large | 17 / 10 | 45 / 28 | 2.70x / 2.71x |
-| set, small / large | 17 / 38 | 81 / 57 | 4.81x / 1.50x |
-| set of integers, small | 11 | 79 | 7.19x |
-| zset, small / large | 21 / 25 | 109 / 122 | 5.17x / 4.80x |
+| hash, small / large | 28 / 53 | 27 / 68 | 0.99x / 1.27x |
+| list, small / large | 16 / 10 | 16 / 29 | 1.01x / 2.77x |
+| set, small / large | 17 / 38 | 16 / 57 | 0.97x / 1.51x |
+| set of integers, small | 11 | 16 | 1.48x |
+| zset, small / large | 21 / 25 | 27 / 122 | 1.29x / 4.80x |
 | idle connection | 6.0 KB | 0.5 KB | 0.08x |
 
 Keep in mind:
 
 - rotom does much less per command than Redis: no latency tracking, command stats, keyspace notifications, ACLs or replication hooks.
-- rotom trades memory for speed: Redis keeps small collections in compact listpacks and integers as shared or embedded objects, rotom uses plain hash tables, deques and B-trees, so small collections cost 3-7x more.
+- Strings cost more than in Redis mostly because of the keyspace table, whose load is lowest right after it doubles, as at 1M keys: with 850k keys the 16 B strings take 1.22x Redis' memory, not 1.78x. Large lists and sorted sets cost 3-5x: Redis packs lists in chunks and shares the member between the skiplist and the dict.
+- Like Redis' listpacks, packed collections trade speed for memory: a lookup scans the elements. On collections of ~30 elements rotom is as fast as with hash tables; near the limit (~100 elements) HGET and ZSCORE are ~40% slower, still 1.1-1.2x Redis.
 - Results are noisy on a shared VM: both servers' results differed by up to 40% between the two rounds in some tests (see `output/bench-raw.csv` after a run). At P=50, rotom may be limited by the benchmark client.
 
 Run it yourself:

@@ -8,14 +8,11 @@
 use hashbrown::hash_map::EntryRef;
 use hashbrown::{DefaultHashBuilder, HashMap};
 use indexmap::IndexSet;
-use std::cmp::Ordering;
-use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub type Key = Box<[u8]>;
+pub use crate::value::Value;
 
-/// A set supporting O(1) random access, for SPOP.
-pub type Set = IndexSet<Key, DefaultHashBuilder>;
+pub type Key = Box<[u8]>;
 
 /// The current unix time in milliseconds.
 pub fn now_ms() -> i64 {
@@ -281,117 +278,6 @@ impl Db {
     }
 }
 
-/// Containers are boxed so that a `Value` is 24 bytes (the size of the
-/// `Str` Vec): it is inline in every slot of the keyspace table.
-pub enum Value {
-    /// A Vec, not a Box, so that overwriting a string can reuse its buffer.
-    Str(Vec<u8>),
-    List(Box<VecDeque<Key>>),
-    Hash(Box<HashMap<Key, Key>>),
-    Set(Box<Set>),
-    ZSet(Box<ZSet>),
-}
-
-impl Value {
-    /// The number of elements (1 for a string): what freeing it costs.
-    pub fn elements(&self) -> usize {
-        match self {
-            Value::Str(_) => 1,
-            Value::List(l) => l.len(),
-            Value::Hash(h) => h.len(),
-            Value::Set(s) => s.len(),
-            Value::ZSet(z) => z.len(),
-        }
-    }
-
-    pub fn type_name(&self) -> &'static str {
-        match self {
-            Value::Str(_) => "string",
-            Value::List(_) => "list",
-            Value::Hash(_) => "hash",
-            Value::Set(_) => "set",
-            Value::ZSet(_) => "zset",
-        }
-    }
-}
-
-/// A score ordered with `f64::total_cmp`, so it can key a BTreeSet.
-#[derive(Clone, Copy, Debug)]
-pub struct Score(pub f64);
-
-impl PartialEq for Score {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-impl Eq for Score {}
-impl PartialOrd for Score {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl Ord for Score {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.0.total_cmp(&other.0)
-    }
-}
-
-/// A sorted set: member -> score for lookups, (score, member) for order.
-#[derive(Default)]
-pub struct ZSet {
-    scores: HashMap<Key, f64>,
-    order: BTreeSet<(Score, Key)>,
-}
-
-impl ZSet {
-    pub fn len(&self) -> usize {
-        self.scores.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.scores.is_empty()
-    }
-
-    pub fn score(&self, member: &[u8]) -> Option<f64> {
-        self.scores.get(member).copied()
-    }
-
-    /// Sets the score of member, returning true if it was added.
-    pub fn insert(&mut self, member: &[u8], score: f64) -> bool {
-        // NaN is rejected by the parser; normalize -0.0 so ordering matches equality.
-        let score = if score == 0.0 { 0.0 } else { score };
-        match self.scores.get_mut(member) {
-            Some(old) if *old == score => false,
-            Some(old) => {
-                let (_, key) = self.order.take(&(Score(*old), member.into())).unwrap();
-                *old = score;
-                self.order.insert((Score(score), key));
-                false
-            }
-            None => {
-                self.scores.insert(member.into(), score);
-                self.order.insert((Score(score), member.into()));
-                true
-            }
-        }
-    }
-
-    pub fn remove(&mut self, member: &[u8]) -> bool {
-        match self.scores.remove(member) {
-            Some(score) => {
-                self.order.remove(&(Score(score), member.into()));
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Members in score order (ties by member), with their scores.
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&[u8], f64)> {
-        self.order.iter().map(|(s, m)| (&**m, s.0))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,13 +338,13 @@ mod tests {
     fn containers_keep_ttl_and_expired_reset() {
         let db = &mut Db::default();
         let t = now_ms() + 60_000;
-        db.get_or_insert_with(b"l", || Value::List(Box::default()));
+        db.get_or_insert_with(b"l", || Value::List(Default::default()));
         assert!(db.set_expire_at(b"l", t));
         db.get_or_insert_with(b"l", || unreachable!());
         assert_eq!(db.expire_at(b"l"), Some(t));
         // an expired container is replaced, without its TTL
         assert!(db.set_expire_at(b"l", now_ms() - 1));
-        let v = db.get_or_insert_with(b"l", || Value::Set(Box::default()));
+        let v = db.get_or_insert_with(b"l", || Value::Set(Default::default()));
         assert_eq!(v.type_name(), "set");
         assert_eq!(db.expire_at(b"l"), Some(0));
         check(db);
@@ -508,32 +394,5 @@ mod tests {
         assert_eq!(db.len(), 0);
         assert_eq!(db.volatile_len(), 0);
         assert_eq!(db.active_expire(Duration::from_secs(1)), 0);
-    }
-
-    #[test]
-    fn zset() {
-        let mut z = ZSet::default();
-        assert!(z.insert(b"b", 2.0));
-        assert!(z.insert(b"a", 2.0));
-        assert!(z.insert(b"c", -1.0));
-        assert!(!z.insert(b"c", 5.0));
-        assert!(!z.insert(b"c", 5.0));
-        let got: Vec<_> = z.iter().map(|(m, s)| (m.to_vec(), s)).collect();
-        assert_eq!(
-            got,
-            vec![
-                (b"a".to_vec(), 2.0),
-                (b"b".to_vec(), 2.0),
-                (b"c".to_vec(), 5.0)
-            ]
-        );
-        assert_eq!(z.score(b"c"), Some(5.0));
-        assert!(z.remove(b"a"));
-        assert!(!z.remove(b"a"));
-        assert_eq!(z.len(), 2);
-        assert_eq!(z.order.len(), 2);
-        // -0.0 and 0.0 are the same score
-        assert!(z.insert(b"z", -0.0));
-        assert!(!z.insert(b"z", 0.0));
     }
 }

@@ -3,13 +3,12 @@
 use super::*;
 
 pub(super) fn sadd(db: &mut Db, args: Args, w: &mut Writer) {
-    let Value::Set(set) = get_or_create(db, &args[1], || Value::Set(Box::default())) else {
+    let Value::Set(set) = get_or_create(db, &args[1], || Value::Set(Set::default())) else {
         return w.error(WRONG_TYPE);
     };
     let mut added = 0;
     for m in args.iter().skip(2) {
-        if !set.contains(m) {
-            set.insert(m.into());
+        if set.insert(m) {
             added += 1;
         }
     }
@@ -21,7 +20,7 @@ pub(super) fn srem(db: &mut Db, args: Args, w: &mut Writer) {
     let (n, empty) = match db.get(key) {
         None => (0, false),
         Some(Value::Set(set)) => {
-            let n = args.iter().skip(2).filter(|m| set.swap_remove(*m)).count();
+            let n = args.iter().skip(2).filter(|m| set.remove(m)).count();
             (n, set.is_empty())
         }
         Some(_) => return w.error(WRONG_TYPE),
@@ -30,14 +29,14 @@ pub(super) fn srem(db: &mut Db, args: Args, w: &mut Writer) {
     w.int(n as i64);
 }
 
-/// SPOP key: removes and returns a random member, in O(1).
+/// SPOP key: removes and returns a random member, in O(1) for a large set.
 pub(super) fn spop(db: &mut Db, args: Args, w: &mut Writer) {
     let key = &args[1];
     let r = db.rand();
     let empty = match db.get(key) {
         None => return w.null(),
         Some(Value::Set(set)) => {
-            match set.swap_remove_index((r % set.len().max(1) as u64) as usize) {
+            match set.pop(r) {
                 Some(m) => w.bulk(&m),
                 None => w.null(),
             }

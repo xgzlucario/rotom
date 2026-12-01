@@ -13,7 +13,7 @@ pub(super) fn zadd(db: &mut Db, args: Args, w: &mut Writer) {
             return w.error(NOT_FLOAT);
         }
     }
-    let Value::ZSet(z) = get_or_create(db, &args[1], || Value::ZSet(Box::default())) else {
+    let Value::ZSet(z) = get_or_create(db, &args[1], || Value::ZSet(ZSet::default())) else {
         return w.error(WRONG_TYPE);
     };
     let mut added = 0;

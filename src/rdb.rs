@@ -18,9 +18,8 @@
 //! either the old snapshot or the new one.
 
 use crate::config::SaveRule;
-use crate::db::{Db, Key, Set, Value, ZSet};
-use hashbrown::HashMap;
-use std::collections::VecDeque;
+use crate::db::{Db, Key};
+use crate::value::{Hash, List, Set, Value, ZSet};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -201,27 +200,27 @@ pub fn decode(data: &[u8]) -> Result<Db> {
             TYPE_STR => Value::Str(r.bytes()?.into_vec()),
             TYPE_LIST => {
                 let n = r.count()?;
-                let mut l = VecDeque::with_capacity(n);
+                let mut l = List::default();
                 for _ in 0..n {
-                    l.push_back(r.bytes()?);
+                    l.push(&r.bytes()?, false);
                 }
-                Value::List(Box::new(l))
+                Value::List(l)
             }
             TYPE_HASH => {
                 let n = r.count()?;
-                let mut h = HashMap::with_capacity(n);
+                let mut h = Hash::default();
                 for _ in 0..n {
-                    h.insert(r.bytes()?, r.bytes()?);
+                    h.insert(&r.bytes()?, &r.bytes()?);
                 }
-                Value::Hash(Box::new(h))
+                Value::Hash(h)
             }
             TYPE_SET => {
                 let n = r.count()?;
-                let mut s = Set::with_capacity_and_hasher(n, Default::default());
+                let mut s = Set::default();
                 for _ in 0..n {
-                    s.insert(r.bytes()?);
+                    s.insert(&r.bytes()?);
                 }
-                Value::Set(Box::new(s))
+                Value::Set(s)
             }
             TYPE_ZSET => {
                 let n = r.count()?;
@@ -234,7 +233,7 @@ pub fn decode(data: &[u8]) -> Result<Db> {
                     }
                     z.insert(&m, score);
                 }
-                Value::ZSet(Box::new(z))
+                Value::ZSet(z)
             }
             t => return Err(format!("unknown value type {t}")),
         };
@@ -427,25 +426,51 @@ mod tests {
         db.set_string(b"empty", b"", Ttl::Clear);
         db.set_string(b"ttl", &[0xFF; 300], Ttl::At(now_ms() + 60_000));
         db.set_string(b"gone", b"x", Ttl::At(now_ms() - 1));
-        let Value::List(l) = db.get_or_insert_with(b"l", || Value::List(Box::default())) else {
+        let Value::List(l) = db.get_or_insert_with(b"l", || Value::List(List::default())) else {
             unreachable!()
         };
-        l.extend([b"a"[..].into(), b"b"[..].into()]);
-        let Value::Hash(h) = db.get_or_insert_with(b"h", || Value::Hash(Box::default())) else {
+        l.push(b"a", false);
+        l.push(b"b", false);
+        let Value::Hash(h) = db.get_or_insert_with(b"h", || Value::Hash(Hash::default())) else {
             unreachable!()
         };
-        h.insert(b"f"[..].into(), b"v"[..].into());
-        let Value::Set(s) = db.get_or_insert_with(b"set", || Value::Set(Box::default())) else {
+        h.insert(b"f", b"v");
+        // small (packed) and large of every collection type
+        let Value::Set(s) = db.get_or_insert_with(b"set", || Value::Set(Set::default())) else {
             unreachable!()
         };
         for i in 0..200 {
-            s.insert(format!("m{i}").into_bytes().into());
+            s.insert(format!("m{i}").as_bytes());
         }
-        let Value::ZSet(z) = db.get_or_insert_with(b"z", || Value::ZSet(Box::default())) else {
+        let Value::ZSet(z) = db.get_or_insert_with(b"z", || Value::ZSet(ZSet::default())) else {
             unreachable!()
         };
         z.insert(b"x", 1.5);
         z.insert(b"y", f64::NEG_INFINITY);
+        let Value::List(l) = db.get_or_insert_with(b"biglist", || Value::List(List::default()))
+        else {
+            unreachable!()
+        };
+        for i in 0..200 {
+            l.push(format!("i{i}").as_bytes(), i % 2 == 0);
+        }
+        let Value::Hash(h) = db.get_or_insert_with(b"bighash", || Value::Hash(Hash::default()))
+        else {
+            unreachable!()
+        };
+        h.insert(b"f", &[b'v'; 100]);
+        let Value::Set(s) = db.get_or_insert_with(b"smallset", || Value::Set(Set::default()))
+        else {
+            unreachable!()
+        };
+        s.insert(b"a");
+        s.insert(b"b");
+        let Value::ZSet(z) = db.get_or_insert_with(b"bigz", || Value::ZSet(ZSet::default())) else {
+            unreachable!()
+        };
+        for i in 0..200 {
+            z.insert(format!("m{i}").as_bytes(), (i % 7) as f64);
+        }
         db
     }
 
@@ -456,7 +481,7 @@ mod tests {
             .map(|(k, v, at)| {
                 let v = match v {
                     Value::Str(s) => format!("{s:?}"),
-                    Value::List(l) => format!("{l:?}"),
+                    Value::List(l) => format!("{:?}", l.iter().collect::<Vec<_>>()),
                     Value::Hash(h) => {
                         let mut f: Vec<_> = h.iter().collect();
                         f.sort();
@@ -482,7 +507,7 @@ mod tests {
         let data = encode(&db);
         let loaded = decode(&data).unwrap();
         assert_eq!(dump(&loaded), dump(&db));
-        assert_eq!(loaded.len(), 7); // "gone" had expired
+        assert_eq!(loaded.len(), 11); // "gone" had expired
         assert_eq!(loaded.volatile_len(), 1);
         assert_eq!(decode(&encode(&Db::default())).unwrap().len(), 0);
     }

@@ -19,7 +19,8 @@ CI runs on ubuntu-latest and macos-latest. Code must build and pass on both.
 - `src/ae.rs`: port of redis' `ae.c` on mio. File events, time events, `before_sleep`, `dont_wait`. Handlers are `fn` pointers over the state, not closures.
 - `src/server.rs`: the redis `networking.c` part. Accept, read, execute, reply, flow control, cron, signals. Function names follow redis (`read_query_from_client`, `before_sleep`, `server_cron`, ...); keep them that way.
 - `src/cmd/`: `mod.rs` holds the command table (`commands!` macro), dispatch and shared helpers. Then one file per type (`string`, `list`, `hash`, `set`, `zset`, `keys`) plus `server` for connection/server commands. Tests live in `cmd/tests.rs`.
-- `src/db.rs`: keyspace, expiration (inline `expire_at`, `volatile` IndexSet for sampling) and the value types.
+- `src/db.rs`: keyspace and expiration (inline `expire_at`, `volatile` IndexSet for sampling).
+- `src/value.rs`: the value types. Each collection is an enum: a `Pack` while small, the regular structure (hash table, deque, B-tree) past redis' listpack limits (128 elements, 64 bytes each). It converts one way only. `src/pack.rs` is the listpack: u8-length-prefixed entries in one exactly sized buffer, scanned linearly.
 - `src/rdb.rs`: snapshot format, encoding and decoding, `Snapshots` bookkeeping. `src/config.rs`: command line options.
 - `tests/server.rs`: end-to-end over TCP, including tests that spawn the real binary (`CARGO_BIN_EXE_rotom`).
 
@@ -33,6 +34,7 @@ CI runs on ubuntu-latest and macos-latest. Code must build and pass on both.
 ## Invariants and gotchas
 
 - All keyspace access goes through `Db` methods; `map` is private so that lazy expiry cannot be bypassed. A key is in `volatile` if and only if its `expire_at != 0`. The `check()` helper in the db tests verifies this; keep it passing.
+- Collection commands use the methods in `value.rs`, never the representation. A new method must handle both the pack and the regular form, and convert on insert when an element is too long or the pack is full. Extend the `model` test, which checks every type against a std collection across the conversion.
 - mio is edge triggered. A handler must drain its socket, or re-queue the client (`pending_reads` + `dont_wait`), otherwise the client stalls forever. A short read is treated as drained.
 - Flow control: a client with more than `REPLY_PAUSE_LIMIT` of unsent output is paused. It is neither read nor executed until `write_to_client` drains it and re-queues it. Any new read path must respect `paused`.
 - Snapshots are on by default (redis' save rules). Tests must build their config with `save: vec![]` or use a temp dir; never write `dump.rdb` into the repo.

@@ -456,11 +456,11 @@ fn spop_is_random_and_fast() {
     assert_ne!(first, ordered);
 
     // draining a large set is linear, not quadratic
-    let mut set = crate::db::Set::default();
+    let mut set = Set::default();
     for i in 0..300_000 {
-        set.insert(format!("m{i}").into_bytes().into());
+        set.insert(format!("m{i}").as_bytes());
     }
-    *db.get_or_insert_with(b"big", || Value::Set(Default::default())) = Value::Set(Box::new(set));
+    *db.get_or_insert_with(b"big", || Value::Set(Default::default())) = Value::Set(set);
     let start = std::time::Instant::now();
     for _ in 0..300_000 {
         run(db, "spop big");

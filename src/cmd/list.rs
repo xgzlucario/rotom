@@ -3,15 +3,11 @@
 use super::*;
 
 pub(super) fn push(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
-    let Value::List(list) = get_or_create(db, &args[1], || Value::List(Box::default())) else {
+    let Value::List(list) = get_or_create(db, &args[1], || Value::List(List::default())) else {
         return w.error(WRONG_TYPE);
     };
     for item in args.iter().skip(2) {
-        if left {
-            list.push_front(item.into());
-        } else {
-            list.push_back(item.into());
-        }
+        list.push(item, left);
     }
     w.int(list.len() as i64);
 }
@@ -29,11 +25,7 @@ pub(super) fn pop(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
     let empty = match db.get(key) {
         None => return w.null(),
         Some(Value::List(list)) => {
-            match if left {
-                list.pop_front()
-            } else {
-                list.pop_back()
-            } {
+            match list.pop(left) {
                 Some(item) => w.bulk(&item),
                 None => w.null(),
             }
