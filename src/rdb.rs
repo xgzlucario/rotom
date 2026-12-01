@@ -77,7 +77,7 @@ pub fn encode(db: &Db) -> Vec<u8> {
             }
             Value::Hash(h) => {
                 put_len(&mut b, h.len());
-                for (f, v) in h {
+                for (f, v) in h.iter() {
                     put_bytes(&mut b, f);
                     put_bytes(&mut b, v);
                 }
@@ -205,7 +205,7 @@ pub fn decode(data: &[u8]) -> Result<Db> {
                 for _ in 0..n {
                     l.push_back(r.bytes()?);
                 }
-                Value::List(l)
+                Value::List(Box::new(l))
             }
             TYPE_HASH => {
                 let n = r.count()?;
@@ -213,7 +213,7 @@ pub fn decode(data: &[u8]) -> Result<Db> {
                 for _ in 0..n {
                     h.insert(r.bytes()?, r.bytes()?);
                 }
-                Value::Hash(h)
+                Value::Hash(Box::new(h))
             }
             TYPE_SET => {
                 let n = r.count()?;
@@ -221,7 +221,7 @@ pub fn decode(data: &[u8]) -> Result<Db> {
                 for _ in 0..n {
                     s.insert(r.bytes()?);
                 }
-                Value::Set(s)
+                Value::Set(Box::new(s))
             }
             TYPE_ZSET => {
                 let n = r.count()?;
@@ -427,15 +427,15 @@ mod tests {
         db.set_string(b"empty", b"", Ttl::Clear);
         db.set_string(b"ttl", &[0xFF; 300], Ttl::At(now_ms() + 60_000));
         db.set_string(b"gone", b"x", Ttl::At(now_ms() - 1));
-        let Value::List(l) = db.get_or_insert_with(b"l", || Value::List(VecDeque::new())) else {
+        let Value::List(l) = db.get_or_insert_with(b"l", || Value::List(Box::default())) else {
             unreachable!()
         };
         l.extend([b"a"[..].into(), b"b"[..].into()]);
-        let Value::Hash(h) = db.get_or_insert_with(b"h", || Value::Hash(HashMap::new())) else {
+        let Value::Hash(h) = db.get_or_insert_with(b"h", || Value::Hash(Box::default())) else {
             unreachable!()
         };
         h.insert(b"f"[..].into(), b"v"[..].into());
-        let Value::Set(s) = db.get_or_insert_with(b"set", || Value::Set(Set::default())) else {
+        let Value::Set(s) = db.get_or_insert_with(b"set", || Value::Set(Box::default())) else {
             unreachable!()
         };
         for i in 0..200 {

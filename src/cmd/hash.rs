@@ -6,7 +6,7 @@ pub(super) fn hset(db: &mut Db, args: Args, w: &mut Writer) {
     if !args.len().is_multiple_of(2) {
         return w.error("ERR wrong number of arguments for 'hset' command");
     }
-    let Value::Hash(hash) = get_or_create(db, &args[1], || Value::Hash(HashMap::new())) else {
+    let Value::Hash(hash) = get_or_create(db, &args[1], || Value::Hash(Box::default())) else {
         return w.error(WRONG_TYPE);
     };
     let mut added = 0;
@@ -57,7 +57,7 @@ pub(super) fn hgetall(db: &mut Db, args: Args, w: &mut Writer) {
         None => w.array(0),
         Some(Value::Hash(hash)) => {
             w.array(hash.len() * 2);
-            for (k, v) in hash {
+            for (k, v) in hash.iter() {
                 w.bulk(k);
                 w.bulk(v);
             }

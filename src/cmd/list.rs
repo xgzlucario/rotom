@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn push(db: &mut Db, args: Args, w: &mut Writer, left: bool) {
-    let Value::List(list) = get_or_create(db, &args[1], || Value::List(VecDeque::new())) else {
+    let Value::List(list) = get_or_create(db, &args[1], || Value::List(Box::default())) else {
         return w.error(WRONG_TYPE);
     };
     for item in args.iter().skip(2) {

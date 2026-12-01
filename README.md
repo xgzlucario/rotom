@@ -100,6 +100,7 @@ src/
   rdb.rs      snapshots
 tests/        end-to-end tests over TCP
 bench.sh      redis-benchmark against redis-server
+memory.sh     memory usage against redis-server
 ```
 
 | Type | Representation |
@@ -140,10 +141,27 @@ rotom vs the official **Redis 8.12.0** (built from source, jemalloc, persistence
 | SADD | 1.22 | 0.67 (0.55x) | 1.59 | 1.02 (0.64x) | 2.61 | 1.17 (0.45x) |
 | ZADD | 1.42 | 0.68 (0.48x) | 2.02 | 1.38 (0.68x) | 5.01 | 2.78 (0.56x) |
 
+### Memory (RSS growth after loading, lower is better)
+
+`memory.sh` loads the same data into a fresh server and measures how much its RSS grew: 1M strings, or 1M fields/members spread over 100k keys ("small", 10 each) or 10 keys ("large", 100k each). Bytes per element:
+
+| Test | Redis | rotom | rotom / Redis |
+|---|---:|---:|---:|
+| string, 16 B value | 77 | 137 | 1.78x |
+| string, 100 B value | 174 | 232 | 1.34x |
+| string, integer value | 61 | 128 | 2.10x |
+| string with a TTL | 111 | 222 | 2.01x |
+| hash, small / large | 28 / 53 | 92 / 68 | 3.35x / 1.28x |
+| list, small / large | 17 / 10 | 45 / 28 | 2.70x / 2.71x |
+| set, small / large | 17 / 38 | 81 / 57 | 4.81x / 1.50x |
+| set of integers, small | 11 | 79 | 7.19x |
+| zset, small / large | 21 / 25 | 109 / 122 | 5.17x / 4.80x |
+| idle connection | 6.0 KB | 0.5 KB | 0.08x |
+
 Keep in mind:
 
 - rotom does much less per command than Redis: no latency tracking, command stats, keyspace notifications, ACLs or replication hooks.
-- rotom trades memory for speed: Redis keeps small collections in compact listpacks, rotom uses plain hash tables, deques and B-trees. Memory usage was not compared.
+- rotom trades memory for speed: Redis keeps small collections in compact listpacks and integers as shared or embedded objects, rotom uses plain hash tables, deques and B-trees, so small collections cost 3-7x more.
 - Results are noisy on a shared VM: both servers' results differed by up to 40% between the two rounds in some tests (see `output/bench-raw.csv` after a run). At P=50, rotom may be limited by the benchmark client.
 
 Run it yourself:
@@ -151,4 +169,5 @@ Run it yourself:
 ```bash
 ./bench.sh                                   # needs redis-benchmark and redis-server
 REDIS_SERVER=/path/to/redis-server ROUNDS=5 ./bench.sh
+./memory.sh                                  # linux, also needs python3
 ```

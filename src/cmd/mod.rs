@@ -18,8 +18,6 @@ mod tests;
 use crate::db::{Db, Ttl, Value, ZSet, now_ms};
 use crate::resp::{Args, Writer};
 use crate::server::ServerState;
-use hashbrown::HashMap;
-use std::collections::VecDeque;
 
 const WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
 const NOT_INTEGER: &str = "ERR value is not an integer or out of range";

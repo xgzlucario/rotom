@@ -100,6 +100,7 @@ src/
   rdb.rs      快照
 tests/        基于 TCP 的端到端测试
 bench.sh      用 redis-benchmark 与 redis-server 对比压测
+memory.sh     与 redis-server 对比内存占用
 ```
 
 | 类型 | 实现 |
@@ -140,10 +141,27 @@ bench.sh      用 redis-benchmark 与 redis-server 对比压测
 | SADD | 1.22 | 0.67 (0.55x) | 1.59 | 1.02 (0.64x) | 2.61 | 1.17 (0.45x) |
 | ZADD | 1.42 | 0.68 (0.48x) | 2.02 | 1.38 (0.68x) | 5.01 | 2.78 (0.56x) |
 
+### 内存（加载数据后的 RSS 增量，越低越好）
+
+`memory.sh` 向刚启动的服务端加载相同的数据，测量 RSS 的增量：100 万个字符串，或者 100 万个字段/成员，分布在 10 万个 key（"小"，每个 10 个）或 10 个 key（"大"，每个 10 万个）上。单位是每个元素的字节数：
+
+| 测试 | Redis | rotom | rotom / Redis |
+|---|---:|---:|---:|
+| 字符串，16 字节值 | 77 | 137 | 1.78x |
+| 字符串，100 字节值 | 174 | 232 | 1.34x |
+| 字符串，整数值 | 61 | 128 | 2.10x |
+| 带 TTL 的字符串 | 111 | 222 | 2.01x |
+| hash，小 / 大 | 28 / 53 | 92 / 68 | 3.35x / 1.28x |
+| list，小 / 大 | 17 / 10 | 45 / 28 | 2.70x / 2.71x |
+| set，小 / 大 | 17 / 38 | 81 / 57 | 4.81x / 1.50x |
+| 整数 set，小 | 11 | 79 | 7.19x |
+| zset，小 / 大 | 21 / 25 | 109 / 122 | 5.17x / 4.80x |
+| 空闲连接 | 6.0 KB | 0.5 KB | 0.08x |
+
 需要注意：
 
 - rotom 处理每条命令时做的事情比 Redis 少得多：没有延迟统计、命令统计、keyspace 通知、ACL，也没有为主从复制做的处理。
-- rotom 用内存换速度：Redis 用紧凑的 listpack 存小集合，rotom 直接用哈希表、双端队列和 B 树。本次没有对比内存占用。
+- rotom 用内存换速度：Redis 用紧凑的 listpack 存小集合，整数用共享或内嵌对象；rotom 直接用哈希表、双端队列和 B 树，所以小集合的内存是 Redis 的 3-7 倍。
 - 在共享虚拟机上结果波动较大：部分测试项两个服务端两轮之间都相差可达 40%（运行后可查看 `output/bench-raw.csv`）。P=50 时，rotom 可能已经受限于压测客户端本身。
 
 自己运行：
@@ -151,4 +169,5 @@ bench.sh      用 redis-benchmark 与 redis-server 对比压测
 ```bash
 ./bench.sh                                   # 需要 redis-benchmark 和 redis-server
 REDIS_SERVER=/path/to/redis-server ROUNDS=5 ./bench.sh
+./memory.sh                                  # 仅 linux，还需要 python3
 ```

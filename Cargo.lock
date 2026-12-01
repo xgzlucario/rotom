@@ -115,6 +115,7 @@ dependencies = [
  "hashbrown",
  "indexmap",
  "libc",
+ "libmimalloc-sys",
  "mimalloc",
  "mio",
  "slab",

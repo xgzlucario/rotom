@@ -281,12 +281,14 @@ impl Db {
     }
 }
 
+/// Containers are boxed so that a `Value` is 24 bytes (the size of the
+/// `Str` Vec): it is inline in every slot of the keyspace table.
 pub enum Value {
     /// A Vec, not a Box, so that overwriting a string can reuse its buffer.
     Str(Vec<u8>),
-    List(VecDeque<Key>),
-    Hash(HashMap<Key, Key>),
-    Set(Set),
+    List(Box<VecDeque<Key>>),
+    Hash(Box<HashMap<Key, Key>>),
+    Set(Box<Set>),
     ZSet(Box<ZSet>),
 }
 
@@ -450,13 +452,13 @@ mod tests {
     fn containers_keep_ttl_and_expired_reset() {
         let db = &mut Db::default();
         let t = now_ms() + 60_000;
-        db.get_or_insert_with(b"l", || Value::List(VecDeque::new()));
+        db.get_or_insert_with(b"l", || Value::List(Box::default()));
         assert!(db.set_expire_at(b"l", t));
         db.get_or_insert_with(b"l", || unreachable!());
         assert_eq!(db.expire_at(b"l"), Some(t));
         // an expired container is replaced, without its TTL
         assert!(db.set_expire_at(b"l", now_ms() - 1));
-        let v = db.get_or_insert_with(b"l", || Value::Set(Set::default()));
+        let v = db.get_or_insert_with(b"l", || Value::Set(Box::default()));
         assert_eq!(v.type_name(), "set");
         assert_eq!(db.expire_at(b"l"), Some(0));
         check(db);

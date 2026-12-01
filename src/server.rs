@@ -31,11 +31,12 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// Minimal free space in the query buffer before each read.
+/// Minimal free space in the query buffer before each read, and the size of
+/// the shared query buffer.
 const READ_CHUNK: usize = 16 * 1024;
 /// Bounds the unprocessed input of a client.
 const MAX_QUERY_LEN: usize = 128 << 20;
-/// Initial and idle size of a reply buffer.
+/// A reply buffer grows as needed, and is released when sent past this size.
 const REPLY_BUF_SIZE: usize = 16 * 1024;
 /// A client with more pending output than this is paused.
 const REPLY_PAUSE_LIMIT: usize = 64 << 20;
@@ -51,6 +52,13 @@ const ACTIVE_EXPIRE_BUDGET: Duration = Duration::from_millis(25);
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 
 type Loop = EventLoop<Server>;
+
+// mimalloc is the binary's allocator (main.rs); this links it in tests too.
+use libmimalloc_sys as _;
+unsafe extern "C" {
+    /// Frees unused memory, and returns pages free for long enough to the OS.
+    fn mi_collect(force: bool);
+}
 
 /// Token 0 is the listener; client `id` (its slab key) is token `id + 1`.
 const LISTENER: Token = Token(0);
@@ -130,6 +138,9 @@ struct Client {
     session: Session,
     /// `query[qpos..qlen]` is received but not yet processed input. The
     /// buffer is zero-filled to its full length, so reads need no unsafe.
+    /// Empty while there is no input: like redis, clients borrow the shared
+    /// query buffer for a read and give it back once it is all processed,
+    /// so that idle clients cost no buffer.
     query: Vec<u8>,
     qpos: usize,
     qlen: usize,
@@ -151,11 +162,11 @@ impl Client {
         Client {
             stream,
             session: Session { id, name: None },
-            query: vec![0; READ_CHUNK],
+            query: Vec::new(),
             qpos: 0,
             qlen: 0,
             argv: Vec::with_capacity(8),
-            reply: Writer::with_capacity(REPLY_BUF_SIZE),
+            reply: Writer::default(),
             sentlen: 0,
             close_after_reply: false,
             paused: false,
@@ -176,8 +187,12 @@ impl Client {
         self.pending_output() > REPLY_PAUSE_LIMIT
     }
 
-    /// Ensures at least READ_CHUNK bytes of free space after `qlen`.
-    fn make_room(&mut self) {
+    /// Ensures at least READ_CHUNK bytes of free space after `qlen`, taking
+    /// the shared buffer if the client has none.
+    fn make_room(&mut self, shared: &mut Vec<u8>) {
+        if self.query.is_empty() {
+            self.query = std::mem::take(shared);
+        }
         if self.query.len() - self.qlen >= READ_CHUNK {
             return;
         }
@@ -221,6 +236,17 @@ impl Client {
             self.qlen = 0;
         }
     }
+
+    /// Once all input is processed, gives the query buffer back as the
+    /// shared one, or frees it if the shared one is in place or it grew.
+    fn release_query(&mut self, shared: &mut Vec<u8>) {
+        if self.qlen == 0 && !self.query.is_empty() {
+            let query = std::mem::take(&mut self.query);
+            if shared.is_empty() && query.len() == READ_CHUNK {
+                *shared = query;
+            }
+        }
+    }
 }
 
 pub struct Server {
@@ -233,6 +259,8 @@ pub struct Server {
     /// Clients with input left: unread after MAX_READS_PER_EVENT reads, or
     /// unprocessed while paused.
     pending_reads: Vec<usize>,
+    /// The query buffer lent to clients for reading (see `Client::query`).
+    shared_query: Vec<u8>,
     /// A time event will retry accepting after an error.
     accept_retry: bool,
     /// Accepting fails (e.g. EMFILE): logged once, not on every retry.
@@ -263,6 +291,7 @@ impl Server {
             state: ServerState::new(config),
             pending_writes: Vec::new(),
             pending_reads: Vec::new(),
+            shared_query: Vec::new(),
             accept_retry: false,
             accept_failing: false,
         })
@@ -289,6 +318,9 @@ impl Server {
     fn server_cron(&mut self, el: &mut Loop, _: u64) -> Option<Duration> {
         self.db.active_expire(ACTIVE_EXPIRE_BUDGET);
         self.state.snapshots.cron(&self.db);
+        // mimalloc only returns freed pages to the OS when it is called, so
+        // an idle server would keep e.g. the old table of a resized keyspace.
+        unsafe { mi_collect(false) };
         if SHUTDOWN_SIGNAL.load(Ordering::SeqCst) && !self.state.shutdown {
             println!("received a shutdown signal");
             match self.state.prepare_shutdown(&self.db, None) {
@@ -412,6 +444,7 @@ impl Server {
         let c = &mut self.clients[id];
         if c.qpos < c.qlen {
             c.process_input_buffer(&mut self.db, &mut self.state);
+            c.release_query(&mut self.shared_query);
             c.paused = c.output_full();
             self.queue_reply(el, id);
             if self.clients[id].paused {
@@ -431,9 +464,13 @@ impl Server {
                 c.paused = true;
                 return;
             }
-            c.make_room();
+            c.make_room(&mut self.shared_query);
             let space = c.query.len() - c.qlen;
-            match c.stream.read(&mut c.query[c.qlen..]) {
+            let read = c.stream.read(&mut c.query[c.qlen..]);
+            if !matches!(read, Ok(n) if n > 0) {
+                c.release_query(&mut self.shared_query);
+            }
+            match read {
                 Ok(0) => return self.free_client(el, id), // closed by peer
                 Ok(n) => {
                     c.qlen += n;
@@ -444,6 +481,7 @@ impl Server {
                         return self.free_client(el, id);
                     }
                     c.process_input_buffer(&mut self.db, &mut self.state);
+                    c.release_query(&mut self.shared_query);
                     let full = c.output_full();
                     let stop = n < space || c.close_after_reply;
                     if full {
@@ -624,5 +662,7 @@ mod tests {
         let c = server.clients.iter().next().unwrap().1;
         assert!(!c.paused);
         assert_eq!(c.qpos, c.qlen, "unprocessed input left");
+        assert!(c.query.is_empty(), "an idle client keeps its query buffer");
+        assert_eq!(server.shared_query.len(), READ_CHUNK);
     }
 }

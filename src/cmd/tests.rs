@@ -460,7 +460,7 @@ fn spop_is_random_and_fast() {
     for i in 0..300_000 {
         set.insert(format!("m{i}").into_bytes().into());
     }
-    *db.get_or_insert_with(b"big", || Value::Set(Default::default())) = Value::Set(set);
+    *db.get_or_insert_with(b"big", || Value::Set(Default::default())) = Value::Set(Box::new(set));
     let start = std::time::Instant::now();
     for _ in 0..300_000 {
         run(db, "spop big");
